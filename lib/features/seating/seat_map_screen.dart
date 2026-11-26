@@ -2,13 +2,25 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data/mock_venue.dart';
 import 'data/venue.dart';
+import 'map/interactive_seat_map.dart';
 import 'map/seat_map_painter.dart';
+import 'seat_selection_controller.dart';
 
-class SeatMapScreen extends StatelessWidget {
+class SeatMapScreen extends StatefulWidget {
   const SeatMapScreen({super.key});
 
-  static const _previewSelection = {'VIP-A-B02', 'VIP-A-B03'};
-  static final _painter = SeatMapPainter(mockVenue, _previewSelection);
+  @override
+  State<SeatMapScreen> createState() => _SeatMapScreenState();
+}
+
+class _SeatMapScreenState extends State<SeatMapScreen> {
+  final _selection = SeatSelectionController(mockVenue);
+
+  @override
+  void dispose() {
+    _selection.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,25 +68,9 @@ class SeatMapScreen extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: 14),
-                        AspectRatio(
-                          aspectRatio: mockVenue.size.aspectRatio,
-                          child: Semantics(
-                            label: 'Sơ đồ Stellia Arena, 200 vị trí',
-                            image: true,
-                            child: RepaintBoundary(
-                              child: CustomPaint(painter: _painter),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        const Row(
-                          spacing: 8,
-                          children: [
-                            _ViewControl(Icons.remove, 'Thu nhỏ'),
-                            _ViewControl(Icons.add, 'Phóng to'),
-                            Spacer(),
-                            _ViewControl(Icons.refresh, 'Đặt lại góc nhìn'),
-                          ],
+                        InteractiveSeatMap(
+                          key: ObjectKey(_selection),
+                          selection: _selection,
                         ),
                         const SizedBox(height: 9),
                         const Wrap(
@@ -90,7 +86,11 @@ class SeatMapScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const _TicketPreview(selection: _previewSelection),
+                  ListenableBuilder(
+                    listenable: _selection,
+                    builder: (context, _) =>
+                        _TicketSummary(selection: _selection),
+                  ),
                 ],
               ),
             ),
@@ -134,31 +134,6 @@ class _ZoneLabel extends StatelessWidget {
   }
 }
 
-class _ViewControl extends StatelessWidget {
-  const _ViewControl(this.icon, this.label);
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton.outlined(
-      onPressed: null,
-      tooltip: label,
-      icon: Icon(icon, size: 18),
-      style: IconButton.styleFrom(
-        minimumSize: const Size.square(36),
-        padding: EdgeInsets.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        disabledBackgroundColor: SeatMapColors.panel,
-        disabledForegroundColor: SeatMapColors.secondaryText,
-        side: const BorderSide(color: SeatMapColors.border),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
-  }
-}
-
 class _LegendItem extends StatelessWidget {
   const _LegendItem(this.label, this.color);
 
@@ -191,17 +166,15 @@ class _LegendItem extends StatelessWidget {
   }
 }
 
-class _TicketPreview extends StatelessWidget {
-  const _TicketPreview({required this.selection});
+class _TicketSummary extends StatelessWidget {
+  const _TicketSummary({required this.selection});
 
-  final Set<String> selection;
+  final SeatSelectionController selection;
 
   @override
   Widget build(BuildContext context) {
-    final total = mockVenue.positions
-        .where((seat) => selection.contains(seat.id))
-        .fold(0, (sum, seat) => sum + seat.zone.price);
-    final price = total.toString().replaceAllMapped(
+    final count = selection.selectedIds.length;
+    final price = selection.totalPrice.toString().replaceAllMapped(
       RegExp(r'(\d)(?=(\d{3})+$)'),
       (match) => '${match[1]}.',
     );
@@ -225,7 +198,9 @@ class _TicketPreview extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '${selection.length.toString().padLeft(2, '0')} vé đã chọn',
+                  count == 0
+                      ? 'Chưa chọn vị trí'
+                      : '${count.toString().padLeft(2, '0')} vé đã chọn',
                 ),
                 Text(
                   '$price ₫',
@@ -244,7 +219,9 @@ class _TicketPreview extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              child: const Text('Xem vé đã chọn'),
+              child: Text(
+                count == 0 ? 'Chọn vị trí trên sơ đồ' : 'Xem vé đã chọn',
+              ),
             ),
           ],
         ),

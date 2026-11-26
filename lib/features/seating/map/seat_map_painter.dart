@@ -1,9 +1,9 @@
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
 import '../data/venue.dart';
+import '../seat_selection_controller.dart';
+import 'seat_map_camera.dart';
 
 abstract final class SeatMapColors {
   static const lavender = Color(0xFFB9AFEA);
@@ -16,45 +16,43 @@ abstract final class SeatMapColors {
 }
 
 class SeatMapPainter extends CustomPainter {
-  SeatMapPainter(this.venue, Set<String> selectedIds)
-    : _selectedIds = Set.unmodifiable(selectedIds),
-      _stage = _bandPath(venue.mainStage),
-      _sections = [
-        for (final section in venue.sections) _bandPath(section.band),
-      ],
-      _positions = [
-        for (final position in venue.positions)
-          _PositionMark(position, selectedIds.contains(position.id)),
-      ],
-      _labels = [
-        _Label(
-          'SÂN KHẤU CHÍNH',
-          venue.mainStage.edges.center,
-          color: const Color(0xFF17192D),
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-        ),
-        for (final section in venue.sections)
-          _Label(
-            section.label,
-            Offset(section.band.edges.center.dx, section.band.topAt(0.5) + 9),
-            color: SeatMapColors.secondaryText,
-            fontSize: 8.5,
-          ),
-        _Label(
-          'LỐI VÀO',
-          venue.entrance,
-          color: SeatMapColors.secondaryText,
-          fontSize: 8.5,
-        ),
-      ];
+  SeatMapPainter(this.camera, this.selection)
+    : venue = selection.venue,
+      super(repaint: Listenable.merge([camera, selection]));
 
+  final SeatMapCamera camera;
+  final SeatSelectionController selection;
   final Venue venue;
-  final Set<String> _selectedIds;
-  final Path _stage;
-  final List<Path> _sections;
-  final List<_PositionMark> _positions;
-  final List<_Label> _labels;
+
+  late final Path _stage = _bandPath(venue.mainStage);
+  late final List<Path> _sections = [
+    for (final section in venue.sections) _bandPath(section.band),
+  ];
+  late final List<_PositionMark> _positions = [
+    for (final position in venue.positions) _PositionMark(position),
+  ];
+  late final List<_Label> _labels = [
+    _Label(
+      'SÂN KHẤU CHÍNH',
+      venue.mainStage.edges.center,
+      color: const Color(0xFF17192D),
+      fontSize: 10,
+      fontWeight: FontWeight.w700,
+    ),
+    for (final section in venue.sections)
+      _Label(
+        section.label,
+        Offset(section.band.edges.center.dx, section.band.topAt(0.5) + 9),
+        color: SeatMapColors.secondaryText,
+        fontSize: 8.5,
+      ),
+    _Label(
+      'LỐI VÀO',
+      venue.entrance,
+      color: SeatMapColors.secondaryText,
+      fontSize: 8.5,
+    ),
+  ];
 
   final _sectionFill = Paint()..color = const Color(0xFF191C30);
   final _sectionOutline = Paint()
@@ -77,19 +75,24 @@ class SeatMapPainter extends CustomPainter {
     ..strokeWidth = 1.25
     ..strokeCap = StrokeCap.round
     ..strokeJoin = StrokeJoin.round;
+  final _selectedGlyph = Path()
+    ..moveTo(-2.1, 0)
+    ..lineTo(-0.6, 1.5)
+    ..lineTo(2.3, -1.5);
+  final _lockedGlyph = Path()
+    ..moveTo(-1.65, -1.65)
+    ..lineTo(1.65, 1.65)
+    ..moveTo(1.65, -1.65)
+    ..lineTo(-1.65, 1.65);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final scale = math.min(
-      size.width / venue.size.width,
-      size.height / venue.size.height,
-    );
+    if (size.isEmpty) return;
+    final transform = camera.transformFor(size);
     canvas.save();
-    canvas.translate(
-      (size.width - venue.size.width * scale) / 2,
-      (size.height - venue.size.height * scale) / 2,
-    );
-    canvas.scale(scale);
+    canvas.clipRect(Offset.zero & size);
+    canvas.translate(transform.origin.dx, transform.origin.dy);
+    canvas.scale(transform.scale);
 
     for (final section in _sections) {
       canvas.drawPath(section, _sectionFill);
@@ -101,16 +104,28 @@ class SeatMapPainter extends CustomPainter {
     canvas.drawOval(venue.satelliteStage, _satelliteFill);
     canvas.drawOval(venue.satelliteStage, _satelliteOutline);
 
-    for (final position in _positions) {
-      _positionPaint.color = position.color;
+    final selectedIds = selection.selectedIds;
+    for (final mark in _positions) {
+      final position = mark.position;
+      final selected = selectedIds.contains(position.id);
+      _positionPaint.color = selected ? SeatMapColors.pink : mark.color;
       final roundedBounds = position.roundedBounds;
       if (roundedBounds == null) {
         canvas.drawOval(position.bounds, _positionPaint);
       } else {
         canvas.drawRRect(roundedBounds, _positionPaint);
       }
-      final glyph = position.glyph;
-      if (glyph != null) canvas.drawPath(glyph, _glyphPaint);
+      final glyph = selected
+          ? _selectedGlyph
+          : position.availability == SeatAvailability.locked
+          ? _lockedGlyph
+          : null;
+      if (glyph != null) {
+        canvas.save();
+        canvas.translate(mark.center.dx, mark.center.dy);
+        canvas.drawPath(glyph, _glyphPaint);
+        canvas.restore();
+      }
     }
     for (final label in _labels) {
       label.text.paint(canvas, label.topLeft);
@@ -120,8 +135,13 @@ class SeatMapPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant SeatMapPainter oldDelegate) {
-    return oldDelegate.venue != venue ||
-        !setEquals(oldDelegate._selectedIds, _selectedIds);
+    return oldDelegate.camera != camera || oldDelegate.selection != selection;
+  }
+
+  void dispose() {
+    for (final label in _labels) {
+      label.text.dispose();
+    }
   }
 }
 
@@ -146,58 +166,20 @@ Path _bandPath(CurvedBand band) {
 }
 
 class _PositionMark {
-  factory _PositionMark(SeatPosition position, bool previewSelected) {
-    final bounds = position.bounds;
-    final selected =
-        previewSelected && position.availability == SeatAvailability.available;
-    final center = bounds.center;
-    final color = switch (position.availability) {
-      SeatAvailability.locked => SeatMapColors.locked,
-      SeatAvailability.booked => SeatMapColors.booked,
-      SeatAvailability.available when selected => SeatMapColors.pink,
-      SeatAvailability.available => switch (position.zone) {
-        SeatZone.standing => const Color(0xFFADC4ED),
-        SeatZone.vip => SeatMapColors.lavender,
-        SeatZone.standard => const Color(0xFF97A7CA),
-      },
-    };
-    final Path? glyph;
-    if (selected) {
-      glyph = Path()
-        ..moveTo(center.dx - 2.1, center.dy)
-        ..lineTo(center.dx - 0.6, center.dy + 1.5)
-        ..lineTo(center.dx + 2.3, center.dy - 1.5);
-    } else if (position.availability == SeatAvailability.locked) {
-      glyph = Path()
-        ..moveTo(center.dx - 1.65, center.dy - 1.65)
-        ..lineTo(center.dx + 1.65, center.dy + 1.65)
-        ..moveTo(center.dx + 1.65, center.dy - 1.65)
-        ..lineTo(center.dx - 1.65, center.dy + 1.65);
-    } else {
-      glyph = null;
-    }
-
-    return _PositionMark._(
-      bounds,
-      color,
-      glyph,
-      position.zone == SeatZone.standing
-          ? null
-          : RRect.fromRectXY(bounds, 1.8, 1.8),
-    );
-  }
-
-  const _PositionMark._(
-    this.bounds,
-    this.color,
-    this.glyph,
-    this.roundedBounds,
-  );
-
-  final Rect bounds;
+  _PositionMark(this.position)
+    : center = position.bounds.center,
+      color = switch (position.availability) {
+        SeatAvailability.locked => SeatMapColors.locked,
+        SeatAvailability.booked => SeatMapColors.booked,
+        SeatAvailability.available => switch (position.zone) {
+          SeatZone.standing => const Color(0xFFADC4ED),
+          SeatZone.vip => SeatMapColors.lavender,
+          SeatZone.standard => const Color(0xFF97A7CA),
+        },
+      };
+  final SeatPosition position;
+  final Offset center;
   final Color color;
-  final Path? glyph;
-  final RRect? roundedBounds;
 }
 
 class _Label {

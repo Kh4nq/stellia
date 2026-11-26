@@ -1,6 +1,6 @@
 # Stellia
 
-Stellia is a Flutter concert seating map for **Hẹn giữa những vì sao**. One `CustomPainter` draws 200 mock positions across Standing, VIP, and Standard zones. The current preview shows all four position states with two sample VIP tickets.
+Stellia is a Flutter concert seating map for **Hẹn giữa những vì sao**. One `CustomPainter` draws 200 mock positions across Standing, VIP, and Standard zones. Drag to pan, pinch or use the mouse wheel to zoom, and tap available positions to update the ticket summary. Reset View keeps the selected tickets.
 
 ## Run locally
 
@@ -30,9 +30,9 @@ The APK is written to `build/app/outputs/flutter-apk/app-debug.apk`.
 ## Source layout
 
 - `lib/features/seating/data/` defines the deterministic venue, position IDs, availability, and world-space geometry.
-- `lib/features/seating/map/` renders the venue from cached paths and labels. `seat_map_screen.dart` hosts the map and ticket preview.
-- `test/` checks position counts, IDs, geometry, and the map screen. `android/` and `web/` contain the platform targets.
+- `lib/features/seating/map/` handles camera gestures and draws the venue from cached shapes. Drawing and hit-testing share the same transform. `viewport = origin + world × scale` and `world = (viewport − origin) ÷ scale`, where scale combines the initial fit and user zoom.
+- `SeatSelectionController` owns selected IDs and ticket totals. `test/` covers venue data, transforms, hit-testing, and the screen's gesture and selection flow.
 
 ## AI usage
 
-OpenAI Codex helped set up Flutter, build and test the venue preview, and review the result in Chrome. Codex resolved two redundant imports reported by the analyzer. The student accepted the verified starter.
+OpenAI Codex helped set up Flutter, build the venue, and implement and test camera gestures, hit-testing, and selection. Codex corrected analyzer findings during verification. The student accepted the verified starter.

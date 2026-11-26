@@ -14,17 +14,30 @@ enum SeatZone {
 enum SeatAvailability { available, booked, locked }
 
 class SeatPosition {
-  const SeatPosition({
+  SeatPosition({
     required this.id,
     required this.zone,
     required this.bounds,
     required this.availability,
-  });
+  }) : roundedBounds = zone == SeatZone.standing
+           ? null
+           : RRect.fromRectXY(bounds, 1.8, 1.8);
 
   final String id;
   final SeatZone zone;
   final Rect bounds;
+  final RRect? roundedBounds;
   final SeatAvailability availability;
+
+  bool contains(Offset point) {
+    final rounded = roundedBounds;
+    if (rounded != null) return rounded.contains(point);
+
+    // Standing positions use the same oval as Canvas.drawOval.
+    final dx = (2 * point.dx - bounds.left - bounds.right) / bounds.width;
+    final dy = (2 * point.dy - bounds.top - bounds.bottom) / bounds.height;
+    return dx * dx + dy * dy <= 1;
+  }
 }
 
 /// The straight edges and midpoint bows of a band in venue coordinates.
