@@ -1,8 +1,8 @@
 # Stellia
 
-Stellia is an interactive concert seating map for **Hẹn giữa những vì sao**, an individual Mobile Development midterm project. The planned mock venue has 200 positions across Standing, VIP, and Standard sections. The project uses Flutter and local data for a simulated booking experience.
+Stellia is an interactive concert seating map for **Hẹn giữa những vì sao**, an individual Mobile Development midterm project. The mock venue has 200 positions across Standing, VIP, and Standard sections. The project uses Flutter and local data for a simulated booking experience.
 
-Phase 1 contains a themed starter and a widget smoke test. The seating map and booking flow are scheduled in the [rubric and milestone plan](PROJECT_PLAN.md).
+Phase 2 opens directly to the V3 seating map preview. Two sample VIP selections demonstrate the selected state and ticket summary. Interactive milestones are tracked in the [rubric and milestone plan](PROJECT_PLAN.md).
 
 ## Run locally
 
@@ -35,9 +35,9 @@ Phase 1 verification passed on Chrome 158 and the Pixel 6 emulator running Andro
 
 ## Architecture
 
-- `lib/main.dart` starts `StelliaApp`. `lib/app.dart` holds the Material app and its initial dark theme. `test/widget_test.dart` verifies that the entry point renders the concert title.
+- `lib/main.dart` starts `StelliaApp`. `lib/app.dart` holds the Material app and its dark theme. `test/` covers the venue data and geometry and verifies that the map uses one painter.
 - `android/` and `web/` contain the two platform targets. The Flutter template’s `material_ui` is the only direct runtime package besides the Flutter SDK.
-- The seating feature will use independent mock venue data, a shared `ChangeNotifier` for selection and filtering, and one `CustomPainter` for the venue. The planned world-to-view and inverse transforms, hit-testing, and repaint boundaries are documented in [PROJECT_PLAN.md](PROJECT_PLAN.md).
+- `lib/features/seating/` contains the screen, immutable venue data, and one `CustomPainter`. The painter caches section outlines, position marks, and laid-out labels. The planned coordinate transforms, hit-testing, and shared `ChangeNotifier` are documented in [PROJECT_PLAN.md](PROJECT_PLAN.md).
 - The exam and approved V3 exports are local development references. Git ignores `references/`, local configuration, credentials, and build output. The app runs without the reference files.
 
 ## Demo video
@@ -46,4 +46,6 @@ Pending final Android verification and recording.
 
 ## AI usage log
 
-On 2026-11-26, OpenAI Codex reviewed the exam and V3 exports, configured Flutter and the existing Android tools, and generated the Android and Web starter. Codex added the app root, smoke test, Git ignore rules, and rubric-mapped plan. The first combined installer command was rejected by the shell runner and succeeded in separate steps. The first APK build was interrupted by a Gradle daemon stop. A fresh daemon completed the retry, and the standard build command passed on a follow-up run. Student review is pending. See [AI_LOG.md](AI_LOG.md) for the environment details, verification, and limitations.
+On 2026-11-26, OpenAI Codex reviewed the exam and V3 exports, configured Flutter and the existing Android tools, and created and verified the starter. The first installer command succeeded after splitting it into separate steps. The first APK build succeeded on retry with a fresh Gradle daemon, and the standard command passed afterward. The student accepted Phase 1.
+
+In Phase 2, Codex implemented the static venue, Canvas renderer, and tests. Codex removed two redundant imports reported by the analyzer and inspected the Chrome screenshot. Student review of Phase 2 is pending. See [AI_LOG.md](AI_LOG.md) for verification and limitations.

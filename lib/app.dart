@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'features/seating/seat_map_screen.dart';
+
 class StelliaApp extends StatelessWidget {
   const StelliaApp({super.key});
 
@@ -15,7 +17,7 @@ class StelliaApp extends StatelessWidget {
         ),
         scaffoldBackgroundColor: const Color(0xFF121425),
       ),
-      home: const Scaffold(body: Center(child: Text('Hẹn giữa những vì sao'))),
+      home: const SeatMapScreen(),
     );
   }
 }

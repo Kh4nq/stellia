@@ -10,4 +10,14 @@
 - **Errors and recovery** — The shell runner rejected the first combined installation command. Separate download, checksum, and extraction commands completed the installation. The first formatter pass warned that the lint package was unresolved. `flutter pub get` resolved it and the formatter recheck passed. The first Chrome screenshot timed out while the renderer started. The retry captured the concert title. The initial APK build stopped after the reused Gradle daemon received a stop command. A single-use daemon with two workers completed the retry. A subsequent standard `flutter build apk --debug` also passed without the temporary options. The first emulator session disconnected after APK installation, so Codex relaunched the existing Pixel 6 AVD as a standalone headless emulator.
 - **Verification** — `flutter doctor -v` passed the Android and Chrome checks and reported all Android licenses accepted. Its sole warning concerned Visual Studio for native Windows desktop builds. `flutter devices` listed Chrome and the Android 17 API 37 emulator at `emulator-5554`. `flutter emulators` listed the `Pixel_6` AVD. `dart format` reported zero changes, `flutter analyze` reported zero issues, and `flutter test` passed the one smoke test. `flutter run -d chrome` rendered the concert title in headless Chrome. `flutter build apk --debug` produced the APK, which installed and launched successfully after restarting the emulator. Screenshots confirmed the concert title in both environments.
 - **Verification scope** — The checks cover the Phase 1 starter. Seating interactions, orientation state, and iPhone Safari touch are scheduled for later milestones.
-- **Student review** — Pending. Record the student's checks and adjustments here after review.
+- **Student review** — The student accepted Phase 1 and authorized Phase 2.
+
+## 2026-11-26 · Phase 2 venue and Canvas
+
+- **Agent and task** — OpenAI Codex implemented the venue model, deterministic mock data, single-Canvas renderer, static seating screen, and essential tests using the exam rubric and local V3 seating exports.
+- **Files changed** — Added `lib/features/seating/` for venue data, cached painting, and the screen. Routed the app to the map and added tests for counts, stable IDs, world bounds, clear aisles, and a single map painter.
+- **Design choices and scope** — Used two fixed VIP selections to show all four visual states. The camera controls, filters, and ticket summary are static in this phase. Used world-space rectangles and curve parameters independent of the painter so later milestones can apply viewport transforms and hit-testing.
+- **Errors and recovery** — The first analyzer run flagged two redundant imports. Codex removed them. All four tests passed on the first run.
+- **Verification** — The final `flutter analyze` reported zero issues and `flutter test` passed all four tests.
+- **Chrome review** — Captured and inspected the rendered map at 390 × 844 CSS pixels. The screenshot is at `build/review/phase2-seat-map.png`.
+- **Student review** — Phase 2 review pending.

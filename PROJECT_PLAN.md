@@ -1,6 +1,6 @@
 # Stellia midterm plan
 
-Stellia is an individual Flutter project for the Mobile Development midterm. The exam PDF in `references/` governs grading and submission. The approved local V3 exports govern visual design. Functional implementation begins after student review of Phase 1.
+Stellia is an individual Flutter project for the Mobile Development midterm. The exam PDF in `references/` governs grading and submission. The approved local V3 exports govern visual design. The student accepted Phase 1 and approved implementation of Phase 2.
 
 ## Rubric and acceptance criteria
 
@@ -25,7 +25,7 @@ The exam’s functional range is 50–250 objects. Its Canvas scoring criterion 
 | `lib/features/seating/map/` | Coordinate transform, gesture handling, hit-testing, and `CustomPainter`. Stage, runway, sections, markings, labels, and every position share one Canvas. |
 | `lib/features/seating/` | Seating screen and a `ChangeNotifier` shared by the Canvas, filters, portrait ticket sheet, and landscape ticket panel. Keep the controller above the responsive layout so rotation preserves state. |
 | `lib/features/concert/` | Supplementary concert home, artist lineup, and mock booking confirmation. |
-| `test/` | Starter smoke test in Phase 1. Add focused checks with the functionality they verify. |
+| `test/` | Venue screen smoke test and deterministic data and geometry tests. Add focused checks with the functionality they verify. |
 
 Generate fixed layout data for two Standing sections with 20 positions each, two VIP sections with 30 each, and four Standard sections with 25 each. Keep base availability separate from selection so removing a position restores its original state. Use stable position IDs for the ticket list and calculate totals from the shared selection. Keep viewport state local to the map so view changes can repaint independently of ticket content.
 
@@ -42,8 +42,8 @@ Use `view = world × scale + translation` in Canvas-local logical pixels and `wo
 
 | Milestone | Deliverable and verification | Rubric |
 | --- | --- | --- |
-| 1. Environment and starter | Configure Flutter, reuse Android tools, initialize Android and Web targets, verify the starter, and document the plan. Commit the verified baseline for review. | Stability, submission |
-| 2. Venue and Canvas | Generate the 200-position mock venue and render the V3 stage, runway, aisles, zones, and four states. Verify section counts, stable IDs, and readability at default fit. | Canvas, architecture |
+| 1. Environment and starter · Accepted | Configured Flutter and the existing Android tools, initialized Android and Web targets, verified the starter, and documented the plan. | Stability, submission |
+| 2. Venue and Canvas · Complete | Generated the 200-position mock venue and rendered the V3 stage, catwalk, satellite stage, aisles, zones, and four states. Verified counts, deterministic IDs, world geometry, and the default fit in Chrome. | Canvas, architecture |
 | 3. Camera and selection | Add clamped pan, midpoint pinch zoom, inverse hit-testing, selection, and animated reset. Verify taps near position edges after gestures on Chrome and Android. | Interaction, stability |
 | 4. Filters and ticket sheet | Add the legend, clearable zone filters and empty result, single and multiple selection summaries, and an expandable scrollable ticket list with locate and remove. Verify totals and two-way synchronization through filter changes and reset. | UX, architecture |
 | 5. Responsive map | Implement the V3 landscape panel and verify state through rotation in both directions on the emulator. Check safe areas, compact portrait sizes, and gesture responsiveness. | Architecture, Canvas, stability |
@@ -51,3 +51,7 @@ Use `view = world × scale + translation` in Canvas-local logical pixels and `wo
 | 7. Submission verification | Verify the app on Android, exercise browser touch where available, finish README and AI log, and prepare the demo and accessible submission links. Commit actual fixes or documentation changes. | Stability, submission |
 
 Commit each reviewable milestone when its work is complete. Spread commits across the development period and retain their actual dates. If time is tight, finish the assessed map flow, device checks, and submission evidence before adding supplementary polish.
+
+## Phase 2 handoff
+
+`Venue` owns the immutable world geometry and position bounds. `SeatMapPainter` caches the section outlines, labels, and position marks and fits the venue to the Canvas. The preview highlights VIP A B02 and B03 through an external ID set. Base availability stays in the mock data so the next milestone can replace the preview set with live selection. The filter chips, camera controls, and ticket summary are static previews.
