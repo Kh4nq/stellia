@@ -1,5 +1,7 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Tooltip;
 import 'package:stellia/features/seating/data/mock_venue.dart';
 import 'package:stellia/features/seating/map/seat_map_painter.dart';
 import 'package:stellia/main.dart' as app;
@@ -8,6 +10,34 @@ void main() {
   final map = find.byWidgetPredicate(
     (widget) => widget is CustomPaint && widget.painter is SeatMapPainter,
   );
+  const resetLabel = 'Về góc nhìn tổng';
+  final resetControl = find.byWidgetPredicate(
+    (widget) => widget is Tooltip && widget.message == resetLabel,
+  );
+  bool resetIsAccessible(WidgetTester tester) => tester.semantics
+      .simulatedAccessibilityTraversal()
+      .any((node) => node.label == resetLabel);
+
+  double resetOpacity(WidgetTester tester) {
+    final opacity = find.ancestor(
+      of: resetControl,
+      matching: find.byType(AnimatedOpacity),
+    );
+    final fade = find.descendant(
+      of: opacity,
+      matching: find.byType(FadeTransition),
+    );
+    return tester.widget<FadeTransition>(fade.first).opacity.value;
+  }
+
+  Future<void> wheel(WidgetTester tester, Offset position, double delta) =>
+      tester.sendEventToBinding(
+        PointerScrollEvent(
+          kind: PointerDeviceKind.mouse,
+          position: position,
+          scrollDelta: Offset(0, delta),
+        ),
+      );
 
   SeatMapPainter painter(WidgetTester tester) =>
       tester.widget<CustomPaint>(map).painter! as SeatMapPainter;
@@ -30,6 +60,39 @@ void main() {
     app.main();
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'Reset is hidden at fit, and the Canvas receives wheel input beneath it',
+    (tester) async {
+      await launch(tester);
+      final camera = painter(tester).camera;
+      final cursor = tester.getBottomRight(map) - const Offset(28, 28);
+
+      expect(resetOpacity(tester), 0);
+      expect(resetIsAccessible(tester), isFalse);
+      expect(find.byTooltip('Phóng to'), findsNothing);
+      expect(find.byTooltip('Thu nhỏ'), findsNothing);
+
+      await wheel(tester, cursor, -150);
+      expect(camera.zoom, greaterThan(1));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 75));
+      expect(resetOpacity(tester), allOf(greaterThan(0), lessThan(1)));
+      await tester.pumpAndSettle();
+      expect(resetOpacity(tester), 1);
+      expect(resetIsAccessible(tester), isTrue);
+      expect(
+        tester.getBottomRight(map) - tester.getBottomRight(resetControl),
+        const Offset(8, 8),
+      );
+
+      await wheel(tester, tester.getCenter(map), 300);
+      await tester.pumpAndSettle();
+      expect(camera.zoom, 1);
+      expect(resetOpacity(tester), 0);
+      expect(resetIsAccessible(tester), isFalse);
+    },
+  );
 
   testWidgets(
     'Launches the venue with one map painter and an empty selection',
@@ -90,8 +153,9 @@ void main() {
       await right.moveBy(const Offset(45, 0));
       await left.up();
       await right.up();
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(camera.zoom, greaterThan(1));
+      expect(resetIsAccessible(tester), isTrue);
       expect(painter(tester).selection.selectedIds, isEmpty);
 
       final beforePan = camera.transformFor(viewport).origin;
@@ -107,25 +171,30 @@ void main() {
       await tester.pump();
       expect(painter(tester).selection.selectedIds, ['VIP-A-B05']);
 
-      final beforeButtons = camera.zoom;
-      await tester.tap(find.byTooltip('Phóng to'));
-      await tester.pump();
-      expect(camera.zoom, greaterThan(beforeButtons));
-      await tester.tap(find.byTooltip('Thu nhỏ'));
-      await tester.pump();
-      expect(camera.zoom, closeTo(beforeButtons, 1e-8));
-
-      await tester.tap(find.byTooltip('Đặt lại góc nhìn'));
+      final beforeReset = camera.zoom;
+      expect(find.text('1.400.000 ₫'), findsOneWidget);
+      await tester.tap(resetControl);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 80));
-      expect(camera.zoom, allOf(greaterThan(1), lessThan(beforeButtons)));
-      await tester.pumpAndSettle();
+      expect(camera.zoom, allOf(greaterThan(1), lessThan(beforeReset)));
+      expect(resetOpacity(tester), 1);
+      expect(resetIsAccessible(tester), isTrue);
+      await tester.pump(const Duration(milliseconds: 201));
       expect(camera.zoom, 1);
+      expect(resetIsAccessible(tester), isFalse);
+      await tester.pump(const Duration(milliseconds: 75));
+      expect(resetOpacity(tester), allOf(greaterThan(0), lessThan(1)));
+      await tester.pumpAndSettle();
+      expect(resetOpacity(tester), 0);
       expect(
         camera.transformFor(viewport).origin,
         offsetMoreOrLessEquals(Offset.zero),
       );
+      await tester.tapAt(seatPoint(tester, 'VIP-A-A01')); // Booked.
+      await tester.tapAt(seatPoint(tester, 'VIP-A-B06')); // Locked.
+      await tester.pump();
       expect(painter(tester).selection.selectedIds, ['VIP-A-B05']);
+      expect(find.text('01 vé đã chọn'), findsOneWidget);
       expect(find.text('1.400.000 ₫'), findsOneWidget);
     },
   );

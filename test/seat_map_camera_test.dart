@@ -69,6 +69,26 @@ void main() {
     },
   );
 
+  test('Default fit requires both the scale and origin to match within tolerance', () {
+    // A large viewport isolates origin movement even when scale barely changes.
+    const large = Size(360000, 423000);
+    const nearFit = 1.0000005;
+    final center = venue.size.center(Offset.zero);
+    expect(camera.isAtFit(large), isTrue);
+    camera.setPose(center / nearFit, nearFit);
+    expect(camera.isAtFit(large), isTrue);
+    camera.setPose(center, nearFit);
+    expect(camera.isAtFit(large), isFalse);
+
+    const zoomed = 1.01;
+    camera.setPose(center / zoomed, zoomed);
+    expect(
+      camera.transformFor(viewport).origin,
+      offsetMoreOrLessEquals(Offset.zero),
+    );
+    expect(camera.isAtFit(viewport), isFalse);
+  });
+
   test(
     'Zoom saturates and panning keeps the venue visible in both directions',
     () {

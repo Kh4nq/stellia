@@ -20,11 +20,11 @@ class InteractiveSeatMap extends StatefulWidget {
 class _InteractiveSeatMapState extends State<InteractiveSeatMap>
     with SingleTickerProviderStateMixin {
   static const _tapSlopSquared = 36.0;
-  static const _zoomStep = 1.35;
 
   late final _camera = SeatMapCamera(widget.selection.venue.size);
   late final _painter = SeatMapPainter(_camera, widget.selection);
   late final AnimationController _reset;
+  late final _resetVisibilityChanges = Listenable.merge([_camera, _reset]);
   late Offset _resetCenter;
   late double _resetZoom;
 
@@ -42,7 +42,7 @@ class _InteractiveSeatMapState extends State<InteractiveSeatMap>
 
   void _pointerDown(PointerDownEvent event) {
     if (event.buttons != kPrimaryButton) return;
-    _reset.stop();
+    _stopReset();
     _pointers[event.pointer] = event.localPosition;
     _tapOrigin = _pointers.length == 1 ? event.localPosition : null;
   }
@@ -108,9 +108,13 @@ class _InteractiveSeatMapState extends State<InteractiveSeatMap>
   }
 
   void _zoomAt(Size viewport, Offset focalPoint, double scaleBy) {
-    _reset.stop();
+    _stopReset();
     _tapOrigin = null;
     _camera.moveFocalPoint(viewport, focalPoint, focalPoint, scaleBy: scaleBy);
+  }
+
+  void _stopReset() {
+    if (_reset.isAnimating) setState(_reset.stop);
   }
 
   void _resetView(Size viewport) {
@@ -145,17 +149,16 @@ class _InteractiveSeatMapState extends State<InteractiveSeatMap>
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final viewport = Size(width, width / venue.size.aspectRatio);
-        final center = viewport.center(Offset.zero);
-        return Column(
-          children: [
-            SizedBox.fromSize(
-              size: viewport,
-              child: Semantics(
+        return SizedBox.fromSize(
+          size: viewport,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Semantics(
                 label: 'Sơ đồ Stellia Arena, ${venue.positions.length} vị trí',
                 image: true,
                 child: RawGestureDetector(
-                  // The canvas owns pointer sequences that start inside it so
-                  // a vertical map drag cannot scroll the surrounding page.
+                  // The map owns gestures that start on the Canvas.
                   gestures: {
                     EagerGestureRecognizer:
                         GestureRecognizerFactoryWithHandlers<
@@ -181,57 +184,68 @@ class _InteractiveSeatMapState extends State<InteractiveSeatMap>
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              spacing: 8,
-              children: [
-                _ViewControl(
-                  Icons.remove,
-                  'Thu nhỏ',
-                  () => _zoomAt(viewport, center, 1 / _zoomStep),
+              Positioned(
+                right: 8,
+                bottom: 8,
+                child: ListenableBuilder(
+                  listenable: _resetVisibilityChanges,
+                  child: _ResetViewControl(
+                    onPressed: () => _resetView(viewport),
+                  ),
+                  builder: (context, child) {
+                    final visible =
+                        _reset.isAnimating || !_camera.isAtFit(viewport);
+                    return AnimatedOpacity(
+                      opacity: visible ? 1 : 0,
+                      duration: const Duration(milliseconds: 150),
+                      curve: Curves.easeInOut,
+                      child: IgnorePointer(
+                        ignoring: !visible,
+                        child: ExcludeFocus(
+                          excluding: !visible,
+                          child: ExcludeSemantics(
+                            excluding: !visible,
+                            child: child,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
-                _ViewControl(
-                  Icons.add,
-                  'Phóng to',
-                  () => _zoomAt(viewport, center, _zoomStep),
-                ),
-                const Spacer(),
-                _ViewControl(
-                  Icons.refresh,
-                  'Đặt lại góc nhìn',
-                  () => _resetView(viewport),
-                ),
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         );
       },
     );
   }
 }
 
-class _ViewControl extends StatelessWidget {
-  const _ViewControl(this.icon, this.label, this.onPressed);
+class _ResetViewControl extends StatelessWidget {
+  const _ResetViewControl({required this.onPressed});
 
-  final IconData icon;
-  final String label;
+  static const _label = 'Về góc nhìn tổng';
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return IconButton.outlined(
-      onPressed: onPressed,
-      tooltip: label,
-      icon: Icon(icon, size: 18),
-      style: IconButton.styleFrom(
-        minimumSize: const Size.square(36),
-        padding: EdgeInsets.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        backgroundColor: SeatMapColors.panel,
-        foregroundColor: SeatMapColors.lavender,
-        side: const BorderSide(color: SeatMapColors.border),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    return Tooltip(
+      message: _label,
+      excludeFromSemantics: true,
+      child: IconButton.outlined(
+        onPressed: onPressed,
+        icon: const Icon(Icons.fit_screen, size: 20, semanticLabel: _label),
+        style: IconButton.styleFrom(
+          minimumSize: const Size.square(40),
+          padding: EdgeInsets.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          backgroundColor: SeatMapColors.panel,
+          foregroundColor: SeatMapColors.lavender,
+          side: const BorderSide(color: SeatMapColors.border),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
       ),
     );
   }

@@ -33,6 +33,18 @@ class SeatMapCamera extends ChangeNotifier {
   SeatMapTransform transformFor(Size viewport) =>
       _transform(viewport, _worldCenter, _zoom);
 
+  bool isAtFit(Size viewport) {
+    if (viewport.isEmpty) return true;
+    final current = transformFor(viewport);
+    final fitted = _transform(viewport, venueSize.center(Offset.zero), minZoom);
+    const relativeScaleTolerance = 1e-6;
+    const originTolerance = 0.01; // Logical pixels.
+    return (current.scale - fitted.scale).abs() <=
+            fitted.scale * relativeScaleTolerance &&
+        (current.origin - fitted.origin).distanceSquared <=
+            originTolerance * originTolerance;
+  }
+
   /// Keeps the previous focal point's world position under the new focal point
   /// wherever the venue bounds allow it.
   void moveFocalPoint(
