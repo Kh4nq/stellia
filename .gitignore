@@ -46,8 +46,12 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 
-# Local references and credentials
+# Local project notes and references
+/AI_LOG.md
+/PROJECT_PLAN.md
 /references/
+
+# Credentials
 .env
 .env.*
 !.env.example
