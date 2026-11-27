@@ -41,36 +41,40 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
     unawaited(_selection.loadBookings());
   }
 
-  void _locate(String seatId) {
+  Future<void> _locate(String seatId) async {
     final map = _mapKey.currentState;
     if (map == null) return;
-    unawaited(
-      Scrollable.ensureVisible(
-        map.context,
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-        duration: const Duration(milliseconds: 220),
-      ),
+    await Scrollable.ensureVisible(
+      map.context,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      duration: const Duration(milliseconds: 220),
     );
-    map.locate(seatId);
+    if (mounted && map.mounted) map.locate(seatId);
   }
 
   Future<void> _showTickets() async {
     if (!_selection.ready) return;
-    final seatId = await Navigator.of(context).push<String>(
-      MaterialPageRoute(
-        builder: (context) => MyTicketsScreen(selection: _selection),
-      ),
+    _mapKey.currentState?.dismissLocator();
+    final route = MaterialPageRoute<String>(
+      builder: (context) => MyTicketsScreen(selection: _selection),
     );
-    if (mounted && seatId != null) _locate(seatId);
+    final seatId = await Navigator.of(context).push(route);
+    if (seatId == null) return;
+    await route.completed;
+    if (mounted) await _locate(seatId);
   }
 
   Future<void> _expand() async {
     if (_sheetOpen) return;
     _sheetOpen = true;
+    _mapKey.currentState?.dismissLocator();
     try {
       final action = await showTicketSheet(context, _selection);
       if (!mounted || action == null) return;
-      if (action.seatId case final String seatId) _locate(seatId);
+      if (action.seatId case final String seatId) {
+        await _locate(seatId);
+        return;
+      }
       if (action.checkout) {
         final booking = await showBookingConfirmation(context, _selection);
         if (!mounted || booking == null) return;
@@ -188,6 +192,11 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
                             _LegendItem('Đang chọn', SeatMapColors.pink),
                             _LegendItem('Đã đặt', SeatMapColors.booked),
                             _LegendItem('Bị khóa', SeatMapColors.locked),
+                            _LegendItem(
+                              'Vé của tôi',
+                              SeatMapColors.booked,
+                              outline: SeatMapColors.owned,
+                            ),
                           ],
                         ),
                       ],
@@ -248,10 +257,11 @@ class _ZoneLabel extends StatelessWidget {
 }
 
 class _LegendItem extends StatelessWidget {
-  const _LegendItem(this.label, this.color);
+  const _LegendItem(this.label, this.color, {this.outline});
 
   final String label;
   final Color color;
+  final Color? outline;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -262,6 +272,9 @@ class _LegendItem extends StatelessWidget {
         height: 10,
         decoration: BoxDecoration(
           color: color,
+          border: outline == null
+              ? null
+              : Border.all(color: outline!, width: 1.5),
           borderRadius: BorderRadius.circular(3),
         ),
       ),

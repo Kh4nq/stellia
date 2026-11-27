@@ -13,6 +13,7 @@ abstract final class SeatMapColors {
   static const lavender = Color(0xFFB9AFEA);
   static const pink = Color(0xFFF1CFDE);
   static const booked = Color(0xFF454C63);
+  static const owned = Color(0xFFE1AA9D);
   static const locked = Color(0xFF768098);
   static const panel = Color(0xFF1C2035);
   static const border = Color(0xFF363B54);
@@ -96,6 +97,14 @@ class SeatMapPainter extends CustomPainter {
     ..color = const Color(0xFFE4DAFF)
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1;
+  final _ownedOutline = Paint()
+    ..color = SeatMapColors.owned
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.6;
+  final _dimOwnedOutline = Paint()
+    ..color = SeatMapColors.owned.withAlpha(165)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.6;
   final _locateOutline = Paint()
     ..color = SeatMapColors.pink
     ..style = PaintingStyle.stroke
@@ -141,14 +150,16 @@ class SeatMapPainter extends CustomPainter {
     final zone = filter.value;
     final target = locatedId.value;
     final hovered = inspection.hovered;
+    Offset? locateCenter;
     for (final mark in _positions) {
       final position = mark.position;
       final selected = selectedIds.contains(position.id);
+      final owned = selection.isPurchased(position.id);
       final located = target == position.id;
       final dim = zone != null && zone != position.zone && !located;
       _positionPaint.color = selected
           ? (dim ? _dimSelected : SeatMapColors.pink)
-          : selection.isPurchased(position.id)
+          : owned
           ? (dim ? _dimBooked : SeatMapColors.booked)
           : (dim ? mark.dimColor : mark.color);
       final roundedBounds = position.roundedBounds;
@@ -156,6 +167,12 @@ class SeatMapPainter extends CustomPainter {
         canvas.drawOval(position.bounds, _positionPaint);
       } else {
         canvas.drawRRect(roundedBounds, _positionPaint);
+      }
+      if (owned) {
+        canvas.drawRRect(
+          mark.hoverBounds,
+          dim ? _dimOwnedOutline : _ownedOutline,
+        );
       }
       final glyph = selected
           ? _selectedGlyph
@@ -173,13 +190,14 @@ class SeatMapPainter extends CustomPainter {
           selection.canSelect(position)) {
         canvas.drawRRect(mark.hoverBounds, _hoverOutline);
       }
-      if (located) {
-        final radius = 8 + 2 * math.sin(pulse.value * math.pi * 4);
-        canvas.drawCircle(mark.center, radius, _locateOutline);
-      }
+      if (located) locateCenter = mark.center;
     }
     for (final label in _labels) {
       label.text.paint(canvas, label.topLeft);
+    }
+    if (locateCenter != null) {
+      final radius = 9 + 2.5 * math.sin(pulse.value * math.pi * 6);
+      canvas.drawCircle(locateCenter, radius, _locateOutline);
     }
     canvas.restore();
   }

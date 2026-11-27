@@ -38,6 +38,7 @@ class SeatSelectionController extends ChangeNotifier {
   bool get saving => _saving;
   List<Booking> get bookings => _bookings;
   String sectionOf(String id) => _sections[id] ?? '';
+  SeatPosition? positionById(String id) => _positionsById[id];
   bool isPurchased(String id) => _purchased.contains(id);
   SeatAvailability availabilityOf(SeatPosition position) =>
       isPurchased(position.id)

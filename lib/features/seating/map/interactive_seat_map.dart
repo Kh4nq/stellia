@@ -44,10 +44,12 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
   );
   late final AnimationController _reset;
   late final AnimationController _pulse;
+  late final AnimationController _locatorOpacity;
   late final _resetVisibilityChanges = Listenable.merge([_camera, _reset]);
   late final _inspectionChanges = Listenable.merge([
     _inspection,
     widget.selection,
+    _locatedId,
   ]);
   late Offset _resetCenter;
   late double _resetZoom;
@@ -55,32 +57,122 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
   final _pointers = <int, Offset>{};
   Offset? _tapOrigin;
   Timer? _longPress;
+  Timer? _locatorTimer;
+  SeatPosition? _pendingLocate;
+  ScrollPosition? _pageScroll;
+  Rect _locatorViewport = Rect.zero;
   Size _viewport = Size.zero;
 
   @override
   void initState() {
     super.initState();
-    _reset = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 280),
-    )..addListener(_animateReset);
-    _pulse =
-        AnimationController(vsync: this, duration: const Duration(seconds: 2))
+    _reset =
+        AnimationController(
+            vsync: this,
+            duration: const Duration(milliseconds: 280),
+          )
+          ..addListener(_animateReset)
           ..addStatusListener((status) {
-            if (status == AnimationStatus.completed) _locatedId.value = null;
+            if (status == AnimationStatus.completed) _showLocator();
           });
+    _pulse = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 3),
+    );
+    _locatorOpacity =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 240),
+        )..addStatusListener((status) {
+          if (status == AnimationStatus.dismissed) _locatedId.value = null;
+        });
     _camera.addListener(_clearInspection);
     widget.filter.addListener(_clearInspection);
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final position = Scrollable.maybeOf(context)?.position;
+    if (identical(position, _pageScroll)) return;
+    _pageScroll?.removeListener(_onPageScroll);
+    _pageScroll = position;
+    _pageScroll?.addListener(_onPageScroll);
+  }
+
+  void _onPageScroll() {
+    if (_locatedId.value != null) dismissLocator();
+  }
+
   void locate(String id) {
-    if (_viewport.isEmpty) return;
+    final position = widget.selection.positionById(id);
+    if (_viewport.isEmpty || position == null) return;
+    dismissLocator();
     _clearInspection();
-    if (!_camera.isAtFit(_viewport) && !_reset.isAnimating) {
+    _pendingLocate = position;
+    if (_reset.isAnimating) return;
+    if (!_camera.isAtFit(_viewport)) {
       _resetView(_viewport);
+    } else {
+      _showLocator();
     }
-    _locatedId.value = id;
+  }
+
+  void dismissLocator() {
+    _pendingLocate = null;
+    _locatorTimer?.cancel();
+    _pulse.stop();
+    _locatorOpacity.stop();
+    _locatedId.value = null;
+  }
+
+  Rect _seatInViewport(SeatPosition position, Size viewport) {
+    final transform = _camera.transformFor(viewport);
+    return Rect.fromPoints(
+      transform.worldToViewport(position.bounds.topLeft),
+      transform.worldToViewport(position.bounds.bottomRight),
+    );
+  }
+
+  Rect _pageViewport() {
+    final canvas = context.findRenderObject();
+    final page = Scrollable.maybeOf(context)?.context.findRenderObject();
+    if (canvas is RenderBox && page is RenderBox && page.hasSize) {
+      return canvas.globalToLocal(page.localToGlobal(Offset.zero)) & page.size;
+    }
+    return Offset.zero & _viewport;
+  }
+
+  void _showLocator({bool canReveal = true}) {
+    final position = _pendingLocate;
+    if (position == null) return;
+    final page = _pageViewport();
+    final visible = page.intersect(Offset.zero & _viewport);
+    final target = _seatInViewport(position, _viewport);
+    final scroll = _pageScroll;
+    if (canReveal &&
+        !visible.contains(target.center) &&
+        scroll != null &&
+        scroll.hasContentDimensions) {
+      final offset = (scroll.pixels + target.center.dy - page.center.dy).clamp(
+        scroll.minScrollExtent,
+        scroll.maxScrollExtent,
+      );
+      scroll.jumpTo(offset);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && identical(_pendingLocate, position)) {
+          _showLocator(canReveal: false);
+        }
+      });
+      return;
+    }
+    _pendingLocate = null;
+    if (!visible.contains(target.center)) return;
+    _locatorViewport = visible;
+    _locatorOpacity.value = 1;
+    _locatedId.value = position.id;
     _pulse.forward(from: 0);
+    _locatorTimer = Timer(const Duration(seconds: 3), _locatorOpacity.reverse);
   }
 
   SeatPosition? _positionAt(Size viewport, Offset local) => hitTestPosition(
@@ -93,7 +185,10 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
       widget.filter.value == null || widget.filter.value == position.zone;
 
   void _hoverAt(Offset local, Size viewport) {
-    if (_pointers.isEmpty && !_reset.isAnimating) {
+    if (_pointers.isEmpty &&
+        !_reset.isAnimating &&
+        _pendingLocate == null &&
+        _locatedId.value == null) {
       _inspection.hover(_positionAt(viewport, local));
     }
   }
@@ -105,6 +200,7 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
 
   void _pointerDown(PointerDownEvent event, Size viewport) {
     if (event.buttons != kPrimaryButton) return;
+    dismissLocator();
     _stopReset();
     _clearInspection();
     _pointers[event.pointer] = event.localPosition;
@@ -182,6 +278,7 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
   }
 
   void _zoomAt(Size viewport, Offset focalPoint, double scaleBy) {
+    dismissLocator();
     _stopReset();
     _clearInspection();
     _tapOrigin = null;
@@ -212,12 +309,15 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
   @override
   void dispose() {
     widget.filter.removeListener(_clearInspection);
+    _pageScroll?.removeListener(_onPageScroll);
     _camera.removeListener(_clearInspection);
     _longPress?.cancel();
+    _locatorTimer?.cancel();
     _reset.dispose();
     _painter.dispose();
     _camera.dispose();
     _pulse.dispose();
+    _locatorOpacity.dispose();
     _locatedId.dispose();
     _inspection.dispose();
     super.dispose();
@@ -232,7 +332,10 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
         final viewport = Size(width, width / venue.size.aspectRatio);
         if (!_viewport.isEmpty && _viewport != viewport) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _clearInspection();
+            if (mounted) {
+              _clearInspection();
+              dismissLocator();
+            }
           });
         }
         _viewport = viewport;
@@ -299,7 +402,10 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
                 child: ListenableBuilder(
                   listenable: _resetVisibilityChanges,
                   child: _ResetViewControl(
-                    onPressed: () => _resetView(viewport),
+                    onPressed: () {
+                      dismissLocator();
+                      _resetView(viewport);
+                    },
                   ),
                   builder: (context, child) {
                     final visible =
@@ -326,6 +432,30 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
                 child: ListenableBuilder(
                   listenable: _inspectionChanges,
                   builder: (context, _) {
+                    final located = widget.selection.positionById(
+                      _locatedId.value ?? '',
+                    );
+                    if (located != null) {
+                      return FadeTransition(
+                        opacity: _locatorOpacity,
+                        child: CustomSingleChildLayout(
+                          delegate: _LocatorLayout(
+                            _locatorViewport,
+                            _seatInViewport(located, viewport),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 240),
+                              child: _SeatDetails(
+                                position: located,
+                                selection: widget.selection,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }
                     final position = _inspection.details;
                     if (position == null) return const SizedBox.shrink();
                     final point = _camera
@@ -354,6 +484,42 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
   }
 }
 
+class _LocatorLayout extends SingleChildLayoutDelegate {
+  _LocatorLayout(Rect viewport, this.seat) : bounds = viewport.deflate(8);
+
+  static const _gap = 12.0;
+  final Rect bounds;
+  final Rect seat;
+
+  double get _above => seat.top - _gap - bounds.top;
+  double get _below => bounds.bottom - seat.bottom - _gap;
+  bool get _placeAbove => _above >= 96 || _above >= _below;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints(
+        maxWidth: math.max(0, math.min(240, bounds.width)),
+        maxHeight: math.max(0, _placeAbove ? _above : _below),
+      );
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    if (childSize.isEmpty) return bounds.topLeft;
+    final x = (seat.center.dx - childSize.width / 2).clamp(
+      bounds.left,
+      bounds.right - childSize.width,
+    );
+    final y = _placeAbove
+        ? seat.top - _gap - childSize.height
+        : seat.bottom + _gap;
+    return Offset(x, y);
+  }
+
+  @override
+  bool shouldRelayout(_LocatorLayout oldDelegate) =>
+      oldDelegate.bounds != bounds || oldDelegate.seat != seat;
+}
+
 class _SeatDetails extends StatelessWidget {
   const _SeatDetails({required this.position, required this.selection});
 
@@ -365,7 +531,7 @@ class _SeatDetails extends StatelessWidget {
     final status = switch (selection.availabilityOf(position)) {
       SeatAvailability.locked => 'Bị khóa',
       SeatAvailability.booked =>
-        selection.isPurchased(position.id) ? 'Đã đặt · Vé của tôi' : 'Đã đặt',
+        selection.isPurchased(position.id) ? 'Đã đặt · Vé của bạn' : 'Đã đặt',
       SeatAvailability.available =>
         selection.selectedIds.contains(position.id) ? 'Đang chọn' : 'Còn trống',
     };

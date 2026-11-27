@@ -9,8 +9,9 @@ typedef TicketSheetResult = ({String? seatId, bool checkout});
 Future<TicketSheetResult?> showTicketSheet(
   BuildContext context,
   SeatSelectionController selection,
-) {
-  return showModalBottomSheet<TicketSheetResult>(
+) async {
+  ModalRoute<TicketSheetResult>? locateRoute;
+  final result = await showModalBottomSheet<TicketSheetResult>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -63,10 +64,15 @@ Future<TicketSheetResult?> showTicketSheet(
                       margin: const EdgeInsets.only(bottom: 8),
                       child: ListTile(
                         key: ValueKey('selected-${seat.id}'),
-                        onTap: () => Navigator.pop(context, (
-                          seatId: seat.id,
-                          checkout: false,
-                        )),
+                        onTap: () {
+                          locateRoute = ModalRoute.of<TicketSheetResult>(
+                            context,
+                          );
+                          Navigator.pop(context, (
+                            seatId: seat.id,
+                            checkout: false,
+                          ));
+                        },
                         title: Text(seat.id),
                         subtitle: Text(
                           '${selection.sectionOf(seat.id)} · ${seat.zone.label}\n${formatPrice(seat.zone.price)}',
@@ -105,6 +111,8 @@ Future<TicketSheetResult?> showTicketSheet(
       ),
     ),
   );
+  await locateRoute?.completed;
+  return result;
 }
 
 class TicketSummary extends StatefulWidget {
