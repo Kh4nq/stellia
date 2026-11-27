@@ -1,6 +1,8 @@
 # Stellia
 
-Stellia is a Flutter concert seating map for **Hẹn giữa những vì sao**. One `CustomPainter` draws 200 mock positions across Standing, VIP, and Standard zones. Drag to pan, pinch or use the mouse wheel to zoom, and tap available positions to update the ticket summary. Reset View keeps the selected tickets.
+Stellia is a Flutter concert seating map for **Hẹn giữa những vì sao**. One `CustomPainter` draws 200 positions across Standing, VIP, and Standard zones. Filter by category, drag to pan, and pinch or use the mouse wheel to zoom. Hover or long-press a position for details.
+
+Open the ticket sheet to locate, remove, or book selected positions. Booking is simulated, and **Vé của tôi** shows reservations saved on the current device or browser origin. Reset View keeps the selected tickets.
 
 ## Run locally
 
@@ -31,8 +33,9 @@ The APK is written to `build/app/outputs/flutter-apk/app-debug.apk`.
 
 - `lib/features/seating/data/` defines the deterministic venue, position IDs, availability, and world-space geometry.
 - `lib/features/seating/map/` handles camera gestures and draws the venue from cached shapes. Drawing and hit-testing share the same transform. `viewport = origin + world × scale` and `world = (viewport − origin) ÷ scale`, where scale combines the initial fit and user zoom.
-- `SeatSelectionController` owns selected IDs and ticket totals. `test/` covers venue data, transforms, hit-testing, and the screen's gesture and selection flow.
+- `SeatSelectionController` owns selected IDs, ticket totals, and effective availability. `lib/features/booking/` stores versioned JSON with `shared_preferences` and restores local bookings when the app starts.
+- `test/` covers venue data, transforms, gestures, filtering, ticket-sheet behavior, and booking persistence.
 
 ## AI usage
 
-OpenAI Codex helped set up Flutter, build the venue, and implement and test camera gestures, hit-testing, and selection. Codex corrected analyzer findings during verification. The student accepted the verified starter.
+OpenAI Codex assisted with setup, the Canvas venue and gestures, and the functional ticket and booking flow. Codex corrected analyzer findings and a filter-label overflow found in tests. The student manually accepted the Phase 3 map interactions.

@@ -1,9 +1,13 @@
+import 'dart:math' as math;
+
+import 'package:flutter/animation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
 import '../data/venue.dart';
 import '../seat_selection_controller.dart';
 import 'seat_map_camera.dart';
+import 'seat_map_inspection.dart';
 
 abstract final class SeatMapColors {
   static const lavender = Color(0xFFB9AFEA);
@@ -16,12 +20,31 @@ abstract final class SeatMapColors {
 }
 
 class SeatMapPainter extends CustomPainter {
-  SeatMapPainter(this.camera, this.selection)
-    : venue = selection.venue,
-      super(repaint: Listenable.merge([camera, selection]));
+  SeatMapPainter(
+    this.camera,
+    this.selection,
+    this.filter,
+    this.inspection,
+    this.locatedId,
+    this.pulse,
+  ) : venue = selection.venue,
+      super(
+        repaint: Listenable.merge([
+          camera,
+          selection,
+          filter,
+          inspection,
+          locatedId,
+          pulse,
+        ]),
+      );
 
   final SeatMapCamera camera;
   final SeatSelectionController selection;
+  final ValueListenable<SeatZone?> filter;
+  final SeatMapInspection inspection;
+  final ValueListenable<String?> locatedId;
+  final Animation<double> pulse;
   final Venue venue;
 
   late final Path _stage = _bandPath(venue.mainStage);
@@ -69,6 +92,16 @@ class SeatMapPainter extends CustomPainter {
     ..style = PaintingStyle.stroke
     ..strokeWidth = 3.5;
   final _positionPaint = Paint();
+  final _hoverOutline = Paint()
+    ..color = const Color(0xFFE4DAFF)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1;
+  final _locateOutline = Paint()
+    ..color = SeatMapColors.pink
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.6;
+  static final _dimSelected = SeatMapColors.pink.withAlpha(160);
+  static final _dimBooked = SeatMapColors.booked.withAlpha(110);
   final _glyphPaint = Paint()
     ..color = const Color(0xFF25283C)
     ..style = PaintingStyle.stroke
@@ -105,10 +138,19 @@ class SeatMapPainter extends CustomPainter {
     canvas.drawOval(venue.satelliteStage, _satelliteOutline);
 
     final selectedIds = selection.selectedIds;
+    final zone = filter.value;
+    final target = locatedId.value;
+    final hovered = inspection.hovered;
     for (final mark in _positions) {
       final position = mark.position;
       final selected = selectedIds.contains(position.id);
-      _positionPaint.color = selected ? SeatMapColors.pink : mark.color;
+      final located = target == position.id;
+      final dim = zone != null && zone != position.zone && !located;
+      _positionPaint.color = selected
+          ? (dim ? _dimSelected : SeatMapColors.pink)
+          : selection.isPurchased(position.id)
+          ? (dim ? _dimBooked : SeatMapColors.booked)
+          : (dim ? mark.dimColor : mark.color);
       final roundedBounds = position.roundedBounds;
       if (roundedBounds == null) {
         canvas.drawOval(position.bounds, _positionPaint);
@@ -126,6 +168,15 @@ class SeatMapPainter extends CustomPainter {
         canvas.drawPath(glyph, _glyphPaint);
         canvas.restore();
       }
+      if (identical(hovered, position) &&
+          !dim &&
+          selection.canSelect(position)) {
+        canvas.drawRRect(mark.hoverBounds, _hoverOutline);
+      }
+      if (located) {
+        final radius = 8 + 2 * math.sin(pulse.value * math.pi * 4);
+        canvas.drawCircle(mark.center, radius, _locateOutline);
+      }
     }
     for (final label in _labels) {
       label.text.paint(canvas, label.topLeft);
@@ -135,7 +186,12 @@ class SeatMapPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant SeatMapPainter oldDelegate) {
-    return oldDelegate.camera != camera || oldDelegate.selection != selection;
+    return oldDelegate.camera != camera ||
+        oldDelegate.selection != selection ||
+        oldDelegate.filter != filter ||
+        oldDelegate.inspection != inspection ||
+        oldDelegate.locatedId != locatedId ||
+        oldDelegate.pulse != pulse;
   }
 
   void dispose() {
@@ -176,10 +232,22 @@ class _PositionMark {
           SeatZone.vip => SeatMapColors.lavender,
           SeatZone.standard => const Color(0xFF97A7CA),
         },
-      };
+      } {
+    dimColor = color.withAlpha(95);
+    hoverBounds =
+        (position.roundedBounds ??
+                RRect.fromRectXY(
+                  position.bounds,
+                  position.bounds.width / 2,
+                  position.bounds.height / 2,
+                ))
+            .inflate(1);
+  }
   final SeatPosition position;
   final Offset center;
   final Color color;
+  late final Color dimColor;
+  late final RRect hoverBounds;
 }
 
 class _Label {

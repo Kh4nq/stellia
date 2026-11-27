@@ -1,24 +1,91 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../booking/booking_repository.dart';
+import '../booking/booking_screen.dart';
 import 'data/mock_venue.dart';
 import 'data/venue.dart';
 import 'map/interactive_seat_map.dart';
 import 'map/seat_map_painter.dart';
 import 'seat_selection_controller.dart';
+import 'ticket_sheet.dart';
 
 class SeatMapScreen extends StatefulWidget {
-  const SeatMapScreen({super.key});
+  const SeatMapScreen({this.bookingRepository, super.key});
+
+  final BookingRepository? bookingRepository;
 
   @override
   State<SeatMapScreen> createState() => _SeatMapScreenState();
 }
 
 class _SeatMapScreenState extends State<SeatMapScreen> {
-  final _selection = SeatSelectionController(mockVenue);
+  late final _selection = SeatSelectionController(
+    mockVenue,
+    widget.bookingRepository ?? BookingRepository.local(),
+  );
+  final _filter = ValueNotifier<SeatZone?>(null);
+  final _mapKey = GlobalKey<InteractiveSeatMapState>();
+  final _zoneCounts = {
+    for (final zone in SeatZone.values)
+      zone: mockVenue.positions
+          .where((position) => position.zone == zone)
+          .length,
+  };
+  bool _sheetOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_selection.loadBookings());
+  }
+
+  void _locate(String seatId) {
+    final map = _mapKey.currentState;
+    if (map == null) return;
+    unawaited(
+      Scrollable.ensureVisible(
+        map.context,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        duration: const Duration(milliseconds: 220),
+      ),
+    );
+    map.locate(seatId);
+  }
+
+  Future<void> _showTickets() async {
+    if (!_selection.ready) return;
+    final seatId = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (context) => MyTicketsScreen(selection: _selection),
+      ),
+    );
+    if (mounted && seatId != null) _locate(seatId);
+  }
+
+  Future<void> _expand() async {
+    if (_sheetOpen) return;
+    _sheetOpen = true;
+    try {
+      final action = await showTicketSheet(context, _selection);
+      if (!mounted || action == null) return;
+      if (action.seatId case final String seatId) _locate(seatId);
+      if (action.checkout) {
+        final booking = await showBookingConfirmation(context, _selection);
+        if (!mounted || booking == null) return;
+        final showHistory = await showBookingSuccess(context, booking);
+        if (mounted && showHistory == true) await _showTickets();
+      }
+    } finally {
+      _sheetOpen = false;
+    }
+  }
 
   @override
   void dispose() {
     _selection.dispose();
+    _filter.dispose();
     super.dispose();
   }
 
@@ -41,36 +108,76 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Chọn vị trí',
-                          style: TextStyle(fontFamily: 'serif', fontSize: 34),
-                        ),
-                        const SizedBox(height: 12),
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('Stellia Arena', style: subtitleStyle),
-                            Text(
-                              '${mockVenue.positions.length} vị trí',
-                              style: subtitleStyle,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        Row(
-                          spacing: 8,
                           children: [
                             const Expanded(
-                              child: _ZoneLabel('Tất cả', active: true),
+                              child: Text(
+                                'Chọn vị trí',
+                                style: TextStyle(
+                                  fontFamily: 'serif',
+                                  fontSize: 34,
+                                ),
+                              ),
                             ),
-                            for (final zone in SeatZone.values)
-                              Expanded(child: _ZoneLabel(zone.label)),
+                            TextButton(
+                              onPressed: _showTickets,
+                              child: const Text('Vé của tôi'),
+                            ),
                           ],
+                        ),
+                        const SizedBox(height: 12),
+                        ValueListenableBuilder<SeatZone?>(
+                          valueListenable: _filter,
+                          builder: (context, active, _) => Column(
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      'Stellia Arena',
+                                      style: subtitleStyle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    flex: 2,
+                                    child: Text(
+                                      active == null
+                                          ? '${mockVenue.positions.length} vị trí'
+                                          : '${_zoneCounts[active]} vị trí ${active.label}',
+                                      style: subtitleStyle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              Row(
+                                spacing: 8,
+                                children: [
+                                  for (final zone in [null, ...SeatZone.values])
+                                    Expanded(
+                                      child: _ZoneLabel(
+                                        zone?.label ?? 'Tất cả',
+                                        active: active == zone,
+                                        onTap: () => _filter.value = zone,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                         const SizedBox(height: 14),
                         InteractiveSeatMap(
-                          key: ObjectKey(_selection),
+                          key: _mapKey,
                           selection: _selection,
+                          filter: _filter,
                         ),
                         const SizedBox(height: 9),
                         const Wrap(
@@ -86,11 +193,7 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
                       ],
                     ),
                   ),
-                  ListenableBuilder(
-                    listenable: _selection,
-                    builder: (context, _) =>
-                        _TicketSummary(selection: _selection),
-                  ),
+                  TicketSummary(selection: _selection, onExpand: _expand),
                 ],
               ),
             ),
@@ -102,31 +205,41 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
 }
 
 class _ZoneLabel extends StatelessWidget {
-  const _ZoneLabel(this.label, {this.active = false});
+  const _ZoneLabel(this.label, {required this.active, required this.onTap});
 
   final String label;
   final bool active;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: active ? SeatMapColors.lavender : SeatMapColors.panel,
-        border: Border.all(
-          color: active ? SeatMapColors.lavender : SeatMapColors.border,
-        ),
-        borderRadius: BorderRadius.circular(24),
+    final shape = RoundedRectangleBorder(
+      side: BorderSide(
+        color: active ? SeatMapColors.lavender : SeatMapColors.border,
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            color: active ? const Color(0xFF16182B) : null,
+      borderRadius: BorderRadius.circular(24),
+    );
+    return Semantics(
+      selected: active,
+      button: true,
+      child: Material(
+        color: active ? SeatMapColors.lavender : SeatMapColors.panel,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: active ? const Color(0xFF16182B) : null,
+              ),
+            ),
           ),
         ),
       ),
@@ -141,91 +254,25 @@ class _LegendItem extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(3),
-          ),
-        ),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 11,
-            color: SeatMapColors.secondaryText,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _TicketSummary extends StatelessWidget {
-  const _TicketSummary({required this.selection});
-
-  final SeatSelectionController selection;
-
-  @override
-  Widget build(BuildContext context) {
-    final count = selection.selectedIds.length;
-    final price = selection.totalPrice.toString().replaceAllMapped(
-      RegExp(r'(\d)(?=(\d{3})+$)'),
-      (match) => '${match[1]}.',
-    );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: SeatMapColors.panel,
-        border: Border.all(color: SeatMapColors.border),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'VỊ TRÍ CỦA BẠN',
-              style: TextStyle(fontSize: 11, color: SeatMapColors.lavender),
-            ),
-            const SizedBox(height: 5),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  count == 0
-                      ? 'Chưa chọn vị trí'
-                      : '${count.toString().padLeft(2, '0')} vé đã chọn',
-                ),
-                Text(
-                  '$price ₫',
-                  style: const TextStyle(color: SeatMapColors.pink),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: null,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(44),
-                disabledBackgroundColor: const Color(0xFF817AA7),
-                disabledForegroundColor: const Color(0xFF16182B),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: Text(
-                count == 0 ? 'Chọn vị trí trên sơ đồ' : 'Xem vé đã chọn',
-              ),
-            ),
-          ],
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 10,
+        height: 10,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(3),
         ),
       ),
-    );
-  }
+      const SizedBox(width: 4),
+      Text(
+        label,
+        style: const TextStyle(
+          fontSize: 11,
+          color: SeatMapColors.secondaryText,
+        ),
+      ),
+    ],
+  );
 }

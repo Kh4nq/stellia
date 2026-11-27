@@ -1,35 +1,61 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../booking/ticket_format.dart';
+import '../data/venue.dart';
 import '../seat_selection_controller.dart';
 import 'seat_map_camera.dart';
 import 'seat_map_hit_test.dart';
+import 'seat_map_inspection.dart';
 import 'seat_map_painter.dart';
 
 class InteractiveSeatMap extends StatefulWidget {
-  const InteractiveSeatMap({required this.selection, super.key});
+  const InteractiveSeatMap({
+    required this.selection,
+    required this.filter,
+    super.key,
+  });
 
   final SeatSelectionController selection;
+  final ValueListenable<SeatZone?> filter;
 
   @override
-  State<InteractiveSeatMap> createState() => _InteractiveSeatMapState();
+  InteractiveSeatMapState createState() => InteractiveSeatMapState();
 }
 
-class _InteractiveSeatMapState extends State<InteractiveSeatMap>
-    with SingleTickerProviderStateMixin {
+class InteractiveSeatMapState extends State<InteractiveSeatMap>
+    with TickerProviderStateMixin {
   static const _tapSlopSquared = 36.0;
 
   late final _camera = SeatMapCamera(widget.selection.venue.size);
-  late final _painter = SeatMapPainter(_camera, widget.selection);
+  final _inspection = SeatMapInspection();
+  final _locatedId = ValueNotifier<String?>(null);
+  late final _painter = SeatMapPainter(
+    _camera,
+    widget.selection,
+    widget.filter,
+    _inspection,
+    _locatedId,
+    _pulse,
+  );
   late final AnimationController _reset;
+  late final AnimationController _pulse;
   late final _resetVisibilityChanges = Listenable.merge([_camera, _reset]);
+  late final _inspectionChanges = Listenable.merge([
+    _inspection,
+    widget.selection,
+  ]);
   late Offset _resetCenter;
   late double _resetZoom;
 
   final _pointers = <int, Offset>{};
   Offset? _tapOrigin;
+  Timer? _longPress;
+  Size _viewport = Size.zero;
 
   @override
   void initState() {
@@ -38,13 +64,58 @@ class _InteractiveSeatMapState extends State<InteractiveSeatMap>
       vsync: this,
       duration: const Duration(milliseconds: 280),
     )..addListener(_animateReset);
+    _pulse =
+        AnimationController(vsync: this, duration: const Duration(seconds: 2))
+          ..addStatusListener((status) {
+            if (status == AnimationStatus.completed) _locatedId.value = null;
+          });
+    _camera.addListener(_clearInspection);
+    widget.filter.addListener(_clearInspection);
   }
 
-  void _pointerDown(PointerDownEvent event) {
+  void locate(String id) {
+    if (_viewport.isEmpty) return;
+    _clearInspection();
+    if (!_camera.isAtFit(_viewport) && !_reset.isAnimating) {
+      _resetView(_viewport);
+    }
+    _locatedId.value = id;
+    _pulse.forward(from: 0);
+  }
+
+  SeatPosition? _positionAt(Size viewport, Offset local) => hitTestPosition(
+    widget.selection.venue,
+    _camera.transformFor(viewport),
+    local,
+  );
+
+  bool _matchesFilter(SeatPosition position) =>
+      widget.filter.value == null || widget.filter.value == position.zone;
+
+  void _hoverAt(Offset local, Size viewport) {
+    if (_pointers.isEmpty && !_reset.isAnimating) {
+      _inspection.hover(_positionAt(viewport, local));
+    }
+  }
+
+  void _clearInspection() {
+    _longPress?.cancel();
+    _inspection.clear();
+  }
+
+  void _pointerDown(PointerDownEvent event, Size viewport) {
     if (event.buttons != kPrimaryButton) return;
     _stopReset();
+    _clearInspection();
     _pointers[event.pointer] = event.localPosition;
     _tapOrigin = _pointers.length == 1 ? event.localPosition : null;
+    if (_tapOrigin != null && event.kind != PointerDeviceKind.mouse) {
+      _longPress = Timer(kLongPressTimeout, () {
+        _tapOrigin = null;
+        final position = _positionAt(viewport, _pointers[event.pointer]!);
+        if (position != null) _inspection.showOnTouch(position);
+      });
+    }
   }
 
   void _pointerMove(PointerMoveEvent event, Size viewport) {
@@ -59,6 +130,7 @@ class _InteractiveSeatMapState extends State<InteractiveSeatMap>
           (current - start).distanceSquared <= _tapSlopSquared) {
         return;
       }
+      _longPress?.cancel();
       _tapOrigin = null;
       _camera.moveFocalPoint(viewport, start ?? previous, current);
     } else if (_pointers.length == 2) {
@@ -80,6 +152,7 @@ class _InteractiveSeatMapState extends State<InteractiveSeatMap>
 
   void _pointerUp(PointerUpEvent event, Size viewport) {
     if (_pointers.remove(event.pointer) == null) return;
+    _longPress?.cancel();
     final origin = _tapOrigin;
     _tapOrigin = null;
     if (origin == null ||
@@ -87,16 +160,17 @@ class _InteractiveSeatMapState extends State<InteractiveSeatMap>
       return;
     }
 
-    final position = hitTestPosition(
-      widget.selection.venue,
-      _camera.transformFor(viewport),
-      event.localPosition,
-    );
-    if (position != null) widget.selection.toggle(position.id);
+    final position = _positionAt(viewport, event.localPosition);
+    if (position != null && _matchesFilter(position)) {
+      widget.selection.toggle(position.id);
+    }
   }
 
   void _pointerCancel(PointerCancelEvent event) {
-    if (_pointers.remove(event.pointer) != null) _tapOrigin = null;
+    if (_pointers.remove(event.pointer) != null) {
+      _tapOrigin = null;
+      _clearInspection();
+    }
   }
 
   void _pointerSignal(PointerSignalEvent event, Size viewport) {
@@ -109,6 +183,7 @@ class _InteractiveSeatMapState extends State<InteractiveSeatMap>
 
   void _zoomAt(Size viewport, Offset focalPoint, double scaleBy) {
     _stopReset();
+    _clearInspection();
     _tapOrigin = null;
     _camera.moveFocalPoint(viewport, focalPoint, focalPoint, scaleBy: scaleBy);
   }
@@ -136,9 +211,15 @@ class _InteractiveSeatMapState extends State<InteractiveSeatMap>
 
   @override
   void dispose() {
+    widget.filter.removeListener(_clearInspection);
+    _camera.removeListener(_clearInspection);
+    _longPress?.cancel();
     _reset.dispose();
     _painter.dispose();
     _camera.dispose();
+    _pulse.dispose();
+    _locatedId.dispose();
+    _inspection.dispose();
     super.dispose();
   }
 
@@ -149,6 +230,12 @@ class _InteractiveSeatMapState extends State<InteractiveSeatMap>
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final viewport = Size(width, width / venue.size.aspectRatio);
+        if (!_viewport.isEmpty && _viewport != viewport) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _clearInspection();
+          });
+        }
+        _viewport = viewport;
         return SizedBox.fromSize(
           size: viewport,
           child: Stack(
@@ -157,29 +244,51 @@ class _InteractiveSeatMapState extends State<InteractiveSeatMap>
               Semantics(
                 label: 'Sơ đồ Stellia Arena, ${venue.positions.length} vị trí',
                 image: true,
-                child: RawGestureDetector(
-                  // The map owns gestures that start on the Canvas.
-                  gestures: {
-                    EagerGestureRecognizer:
-                        GestureRecognizerFactoryWithHandlers<
-                          EagerGestureRecognizer
-                        >(
-                          () => EagerGestureRecognizer(
-                            allowedButtonsFilter: (buttons) =>
-                                buttons == kPrimaryButton,
-                          ),
-                          (_) {},
-                        ),
+                child: ListenableBuilder(
+                  listenable: _inspectionChanges,
+                  builder: (context, child) {
+                    final hovered = _inspection.hovered;
+                    final canTap =
+                        hovered != null &&
+                        _matchesFilter(hovered) &&
+                        widget.selection.canSelect(hovered);
+                    return MouseRegion(
+                      cursor: canTap
+                          ? SystemMouseCursors.click
+                          : SystemMouseCursors.basic,
+                      onEnter: (event) =>
+                          _hoverAt(event.localPosition, viewport),
+                      onHover: (event) =>
+                          _hoverAt(event.localPosition, viewport),
+                      onExit: (_) => _inspection.clear(),
+                      child: child,
+                    );
                   },
-                  child: Listener(
-                    behavior: HitTestBehavior.opaque,
-                    onPointerDown: _pointerDown,
-                    onPointerMove: (event) => _pointerMove(event, viewport),
-                    onPointerUp: (event) => _pointerUp(event, viewport),
-                    onPointerCancel: _pointerCancel,
-                    onPointerSignal: (event) => _pointerSignal(event, viewport),
-                    child: RepaintBoundary(
-                      child: CustomPaint(painter: _painter),
+                  child: RawGestureDetector(
+                    // The map owns gestures that start on the Canvas.
+                    gestures: {
+                      EagerGestureRecognizer:
+                          GestureRecognizerFactoryWithHandlers<
+                            EagerGestureRecognizer
+                          >(
+                            () => EagerGestureRecognizer(
+                              allowedButtonsFilter: (buttons) =>
+                                  buttons == kPrimaryButton,
+                            ),
+                            (_) {},
+                          ),
+                    },
+                    child: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: (event) => _pointerDown(event, viewport),
+                      onPointerMove: (event) => _pointerMove(event, viewport),
+                      onPointerUp: (event) => _pointerUp(event, viewport),
+                      onPointerCancel: _pointerCancel,
+                      onPointerSignal: (event) =>
+                          _pointerSignal(event, viewport),
+                      child: RepaintBoundary(
+                        child: CustomPaint(painter: _painter),
+                      ),
                     ),
                   ),
                 ),
@@ -213,10 +322,82 @@ class _InteractiveSeatMapState extends State<InteractiveSeatMap>
                   },
                 ),
               ),
+              IgnorePointer(
+                child: ListenableBuilder(
+                  listenable: _inspectionChanges,
+                  builder: (context, _) {
+                    final position = _inspection.details;
+                    if (position == null) return const SizedBox.shrink();
+                    final point = _camera
+                        .transformFor(viewport)
+                        .worldToViewport(position.bounds.center);
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 56),
+                      child: Align(
+                        alignment: point.dy > viewport.height / 2
+                            ? Alignment.topCenter
+                            : Alignment.bottomCenter,
+                        child: _SeatDetails(
+                          position: position,
+                          selection: widget.selection,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
             ],
           ),
         );
       },
+    );
+  }
+}
+
+class _SeatDetails extends StatelessWidget {
+  const _SeatDetails({required this.position, required this.selection});
+
+  final SeatPosition position;
+  final SeatSelectionController selection;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = switch (selection.availabilityOf(position)) {
+      SeatAvailability.locked => 'Bị khóa',
+      SeatAvailability.booked =>
+        selection.isPurchased(position.id) ? 'Đã đặt · Vé của tôi' : 'Đã đặt',
+      SeatAvailability.available =>
+        selection.selectedIds.contains(position.id) ? 'Đang chọn' : 'Còn trống',
+    };
+    return Semantics(
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: SeatMapColors.panel,
+          border: Border.all(color: SeatMapColors.border),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                position.id,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              Text(
+                '${selection.sectionOf(position.id)} · ${position.zone.label}',
+              ),
+              Text(
+                '${formatPrice(position.zone.price)} · $status',
+                style: const TextStyle(color: SeatMapColors.secondaryText),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

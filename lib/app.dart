@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'features/booking/booking_repository.dart';
 import 'features/seating/seat_map_screen.dart';
 
 class StelliaApp extends StatelessWidget {
-  const StelliaApp({super.key});
+  const StelliaApp({this.bookingRepository, super.key});
+
+  final BookingRepository? bookingRepository;
 
   @override
   Widget build(BuildContext context) {
@@ -17,7 +20,7 @@ class StelliaApp extends StatelessWidget {
         ),
         scaffoldBackgroundColor: const Color(0xFF121425),
       ),
-      home: const SeatMapScreen(),
+      home: SeatMapScreen(bookingRepository: bookingRepository),
     );
   }
 }
