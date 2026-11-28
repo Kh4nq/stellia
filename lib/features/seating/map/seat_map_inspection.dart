@@ -34,6 +34,10 @@ class SeatMapInspection extends ChangeNotifier {
     notifyListeners();
   }
 
+  void clearHover() {
+    if (_hovered != null) clear();
+  }
+
   void clear() {
     _timer?.cancel();
     if (_hovered == null && _details == null) return;

@@ -54,7 +54,7 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
 
   Future<void> _showTickets() async {
     if (!_selection.ready) return;
-    _mapKey.currentState?.dismissLocator();
+    _mapKey.currentState?.dismissInformation();
     final route = MaterialPageRoute<String>(
       builder: (context) => MyTicketsScreen(selection: _selection),
     );
@@ -67,7 +67,7 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
   Future<void> _expand() async {
     if (_sheetOpen) return;
     _sheetOpen = true;
-    _mapKey.currentState?.dismissLocator();
+    _mapKey.currentState?.dismissInformation();
     try {
       final action = await showTicketSheet(context, _selection);
       if (!mounted || action == null) return;

@@ -3,11 +3,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 
-import '../../booking/ticket_format.dart';
 import '../data/venue.dart';
 import '../seat_selection_controller.dart';
+import 'seat_info_bubble.dart';
 import 'seat_map_camera.dart';
 import 'seat_map_hit_test.dart';
 import 'seat_map_inspection.dart';
@@ -55,13 +56,15 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
   late double _resetZoom;
 
   final _pointers = <int, Offset>{};
+  final _canvasKey = GlobalKey();
   Offset? _tapOrigin;
+  bool _longPressRecognized = false;
   Timer? _longPress;
   Timer? _locatorTimer;
   SeatPosition? _pendingLocate;
   ScrollPosition? _pageScroll;
-  Rect _locatorViewport = Rect.zero;
   Size _viewport = Size.zero;
+  Size _screenSize = Size.zero;
 
   @override
   void initState() {
@@ -101,14 +104,14 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
   }
 
   void _onPageScroll() {
-    if (_locatedId.value != null) dismissLocator();
+    _clearInspection();
+    if (_locatedId.value != null) _dismissLocator();
   }
 
   void locate(String id) {
     final position = widget.selection.positionById(id);
     if (_viewport.isEmpty || position == null) return;
-    dismissLocator();
-    _clearInspection();
+    dismissInformation();
     _pendingLocate = position;
     if (_reset.isAnimating) return;
     if (!_camera.isAtFit(_viewport)) {
@@ -118,7 +121,12 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
     }
   }
 
-  void dismissLocator() {
+  void dismissInformation() {
+    _clearInspection();
+    _dismissLocator();
+  }
+
+  void _dismissLocator() {
     _pendingLocate = null;
     _locatorTimer?.cancel();
     _pulse.stop();
@@ -135,12 +143,21 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
   }
 
   Rect _pageViewport() {
-    final canvas = context.findRenderObject();
-    final page = Scrollable.maybeOf(context)?.context.findRenderObject();
-    if (canvas is RenderBox && page is RenderBox && page.hasSize) {
-      return canvas.globalToLocal(page.localToGlobal(Offset.zero)) & page.size;
-    }
-    return Offset.zero & _viewport;
+    final canvas = _canvasKey.currentContext?.findRenderObject();
+    if (canvas is! RenderBox || !canvas.hasSize) return Rect.zero;
+    final RenderObject? page = RenderAbstractViewport.maybeOf(canvas);
+    final pageBounds = page is RenderBox && page.hasSize
+        ? Rect.fromPoints(
+            page.localToGlobal(Offset.zero),
+            page.localToGlobal(page.size.bottomRight(Offset.zero)),
+          )
+        : Offset.zero & _screenSize;
+    final visible = pageBounds.intersect(Offset.zero & _screenSize);
+    if (visible.isEmpty) return Rect.zero;
+    return Rect.fromPoints(
+      canvas.globalToLocal(visible.topLeft),
+      canvas.globalToLocal(visible.bottomRight),
+    );
   }
 
   void _showLocator({bool canReveal = true}) {
@@ -168,7 +185,6 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
     }
     _pendingLocate = null;
     if (!visible.contains(target.center)) return;
-    _locatorViewport = visible;
     _locatorOpacity.value = 1;
     _locatedId.value = position.id;
     _pulse.forward(from: 0);
@@ -200,15 +216,17 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
 
   void _pointerDown(PointerDownEvent event, Size viewport) {
     if (event.buttons != kPrimaryButton) return;
-    dismissLocator();
+    dismissInformation();
     _stopReset();
-    _clearInspection();
     _pointers[event.pointer] = event.localPosition;
     _tapOrigin = _pointers.length == 1 ? event.localPosition : null;
+    _longPressRecognized = false;
     if (_tapOrigin != null && event.kind != PointerDeviceKind.mouse) {
       _longPress = Timer(kLongPressTimeout, () {
-        _tapOrigin = null;
-        final position = _positionAt(viewport, _pointers[event.pointer]!);
+        _longPressRecognized = true;
+        final point = _pointers[event.pointer];
+        if (point == null) return;
+        final position = _positionAt(viewport, point);
         if (position != null) _inspection.showOnTouch(position);
       });
     }
@@ -226,7 +244,7 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
           (current - start).distanceSquared <= _tapSlopSquared) {
         return;
       }
-      _longPress?.cancel();
+      _clearInspection();
       _tapOrigin = null;
       _camera.moveFocalPoint(viewport, start ?? previous, current);
     } else if (_pointers.length == 2) {
@@ -252,13 +270,18 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
     final origin = _tapOrigin;
     _tapOrigin = null;
     if (origin == null ||
+        _longPressRecognized ||
         (event.localPosition - origin).distanceSquared > _tapSlopSquared) {
       return;
     }
 
     final position = _positionAt(viewport, event.localPosition);
-    if (position != null && _matchesFilter(position)) {
-      widget.selection.toggle(position.id);
+    if (position == null) return;
+    if (_matchesFilter(position)) widget.selection.toggle(position.id);
+    if (event.kind == PointerDeviceKind.mouse) {
+      _hoverAt(event.localPosition, viewport);
+    } else {
+      _inspection.showOnTouch(position);
     }
   }
 
@@ -278,9 +301,8 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
   }
 
   void _zoomAt(Size viewport, Offset focalPoint, double scaleBy) {
-    dismissLocator();
+    dismissInformation();
     _stopReset();
-    _clearInspection();
     _tapOrigin = null;
     _camera.moveFocalPoint(viewport, focalPoint, focalPoint, scaleBy: scaleBy);
   }
@@ -326,19 +348,19 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
   @override
   Widget build(BuildContext context) {
     final venue = widget.selection.venue;
+    final screenSize = MediaQuery.sizeOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final viewport = Size(width, width / venue.size.aspectRatio);
-        if (!_viewport.isEmpty && _viewport != viewport) {
+        if (!_viewport.isEmpty &&
+            (_viewport != viewport || _screenSize != screenSize)) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) {
-              _clearInspection();
-              dismissLocator();
-            }
+            if (mounted) dismissInformation();
           });
         }
         _viewport = viewport;
+        _screenSize = screenSize;
         return SizedBox.fromSize(
           size: viewport,
           child: Stack(
@@ -363,7 +385,7 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
                           _hoverAt(event.localPosition, viewport),
                       onHover: (event) =>
                           _hoverAt(event.localPosition, viewport),
-                      onExit: (_) => _inspection.clear(),
+                      onExit: (_) => _inspection.clearHover(),
                       child: child,
                     );
                   },
@@ -390,7 +412,7 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
                       onPointerSignal: (event) =>
                           _pointerSignal(event, viewport),
                       child: RepaintBoundary(
-                        child: CustomPaint(painter: _painter),
+                        child: CustomPaint(key: _canvasKey, painter: _painter),
                       ),
                     ),
                   ),
@@ -403,7 +425,7 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
                   listenable: _resetVisibilityChanges,
                   child: _ResetViewControl(
                     onPressed: () {
-                      dismissLocator();
+                      dismissInformation();
                       _resetView(viewport);
                     },
                   ),
@@ -432,47 +454,30 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
                 child: ListenableBuilder(
                   listenable: _inspectionChanges,
                   builder: (context, _) {
-                    final located = widget.selection.positionById(
-                      _locatedId.value ?? '',
-                    );
-                    if (located != null) {
-                      return FadeTransition(
-                        opacity: _locatorOpacity,
-                        child: CustomSingleChildLayout(
-                          delegate: _LocatorLayout(
-                            _locatorViewport,
-                            _seatInViewport(located, viewport),
-                          ),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 240),
-                              child: _SeatDetails(
-                                position: located,
-                                selection: widget.selection,
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    }
-                    final position = _inspection.details;
+                    final locatedId = _locatedId.value;
+                    final position = locatedId == null
+                        ? _inspection.details
+                        : widget.selection.positionById(locatedId);
                     if (position == null) return const SizedBox.shrink();
-                    final point = _camera
-                        .transformFor(viewport)
-                        .worldToViewport(position.bounds.center);
-                    return Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 56),
-                      child: Align(
-                        alignment: point.dy > viewport.height / 2
-                            ? Alignment.topCenter
-                            : Alignment.bottomCenter,
-                        child: _SeatDetails(
-                          position: position,
-                          selection: widget.selection,
-                        ),
-                      ),
+                    final visible = _pageViewport().intersect(
+                      Offset.zero & viewport,
                     );
+                    final seat = _seatInViewport(position, viewport);
+                    if (visible.isEmpty || !visible.overlaps(seat)) {
+                      return const SizedBox.shrink();
+                    }
+                    final bubble = SeatInfoBubble(
+                      position: position,
+                      selection: widget.selection,
+                      viewport: visible,
+                      seat: seat,
+                    );
+                    return locatedId == null
+                        ? bubble
+                        : FadeTransition(
+                            opacity: _locatorOpacity,
+                            child: bubble,
+                          );
                   },
                 ),
               ),
@@ -480,90 +485,6 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
           ),
         );
       },
-    );
-  }
-}
-
-class _LocatorLayout extends SingleChildLayoutDelegate {
-  _LocatorLayout(Rect viewport, this.seat) : bounds = viewport.deflate(8);
-
-  static const _gap = 12.0;
-  final Rect bounds;
-  final Rect seat;
-
-  double get _above => seat.top - _gap - bounds.top;
-  double get _below => bounds.bottom - seat.bottom - _gap;
-  bool get _placeAbove => _above >= 96 || _above >= _below;
-
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      BoxConstraints(
-        maxWidth: math.max(0, math.min(240, bounds.width)),
-        maxHeight: math.max(0, _placeAbove ? _above : _below),
-      );
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) {
-    if (childSize.isEmpty) return bounds.topLeft;
-    final x = (seat.center.dx - childSize.width / 2).clamp(
-      bounds.left,
-      bounds.right - childSize.width,
-    );
-    final y = _placeAbove
-        ? seat.top - _gap - childSize.height
-        : seat.bottom + _gap;
-    return Offset(x, y);
-  }
-
-  @override
-  bool shouldRelayout(_LocatorLayout oldDelegate) =>
-      oldDelegate.bounds != bounds || oldDelegate.seat != seat;
-}
-
-class _SeatDetails extends StatelessWidget {
-  const _SeatDetails({required this.position, required this.selection});
-
-  final SeatPosition position;
-  final SeatSelectionController selection;
-
-  @override
-  Widget build(BuildContext context) {
-    final status = switch (selection.availabilityOf(position)) {
-      SeatAvailability.locked => 'Bị khóa',
-      SeatAvailability.booked =>
-        selection.isPurchased(position.id) ? 'Đã đặt · Vé của bạn' : 'Đã đặt',
-      SeatAvailability.available =>
-        selection.selectedIds.contains(position.id) ? 'Đang chọn' : 'Còn trống',
-    };
-    return Semantics(
-      liveRegion: true,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: SeatMapColors.panel,
-          border: Border.all(color: SeatMapColors.border),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                position.id,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              Text(
-                '${selection.sectionOf(position.id)} · ${position.zone.label}',
-              ),
-              Text(
-                '${formatPrice(position.zone.price)} · $status',
-                style: const TextStyle(color: SeatMapColors.secondaryText),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

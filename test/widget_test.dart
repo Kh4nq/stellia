@@ -3,16 +3,20 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show TextButton, Tooltip;
 import 'package:stellia/app.dart';
+import 'package:stellia/features/booking/booking.dart';
 import 'package:stellia/features/booking/booking_repository.dart';
 import 'package:stellia/features/seating/data/mock_venue.dart';
 import 'package:stellia/features/seating/data/venue.dart';
 import 'package:stellia/features/seating/map/interactive_seat_map.dart';
+import 'package:stellia/features/seating/map/seat_info_bubble.dart';
 import 'package:stellia/features/seating/map/seat_map_painter.dart';
 
 void main() {
   final map = find.byWidgetPredicate(
     (widget) => widget is CustomPaint && widget.painter is SeatMapPainter,
   );
+  final bubble = find.byType(SeatInfoBubble);
+  final card = find.descendant(of: bubble, matching: find.byType(FittedBox));
   const resetLabel = 'Về góc nhìn tổng';
   final history = find.widgetWithText(TextButton, 'Vé của tôi');
   final resetControl = find.byWidgetPredicate(
@@ -56,12 +60,33 @@ void main() {
         painter(tester).camera.transformFor(viewport).worldToViewport(world);
   }
 
+  void expectAnchored(WidgetTester tester, String id) {
+    expect(bubble, findsOneWidget);
+    expect(tester.widget<SeatInfoBubble>(bubble).position.id, id);
+    final body = tester.getRect(card);
+    final anchor = seatPoint(tester, id);
+    final widget = tester.widget<SeatInfoBubble>(bubble);
+    final origin = tester.getTopLeft(map);
+    final seat = widget.seat.shift(origin);
+    final visible = widget.viewport.shift(origin);
+    expect(seat.center, offsetMoreOrLessEquals(anchor));
+    expect(visible.contains(body.topLeft), isTrue);
+    expect(visible.contains(body.bottomRight), isTrue);
+    expect(body.overlaps(seat), isFalse);
+    final nearest = Offset(
+      anchor.dx.clamp(body.left, body.right),
+      anchor.dy.clamp(body.top, body.bottom),
+    );
+    expect((nearest - anchor).distance, lessThan(22));
+  }
+
   Future<void> launch(
     WidgetTester tester, {
     BookingRepository? repository,
+    Size size = const Size(390, 844),
   }) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = size;
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     await tester.pumpWidget(
@@ -156,6 +181,7 @@ void main() {
       expect(find.text('VIP-A-B05'), findsOneWidget);
       expect(find.text('1.400.000 ₫ · Còn trống'), findsOneWidget);
       expect(painter(tester).inspection.hovered?.id, 'VIP-A-B05');
+      expectAnchored(tester, 'VIP-A-B05');
 
       camera.moveFocalPoint(viewport, center, center + const Offset(15, 15));
       await tester.pump();
@@ -164,10 +190,154 @@ void main() {
       await tester.longPressAt(seatPoint(tester, 'VIP-A-B05'));
       await tester.pump();
       expect(find.text('VIP-A-B05'), findsOneWidget);
+      expectAnchored(tester, 'VIP-A-B05');
       expect(painter(tester).selection.selectedIds, isEmpty);
       await tester.tap(find.text('Khu đứng'));
       await tester.pump();
       expect(find.text('VIP-A-B05'), findsNothing);
+    },
+  );
+
+  testWidgets('Desktop hover anchors to upper and lower seats', (tester) async {
+    await launch(tester, size: const Size(1200, 720));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(5, 5));
+    const upper = 'STANDING-A-A03';
+    const lower = 'STANDARD-D-E05';
+    for (final id in [upper, lower]) {
+      await mouse.moveTo(seatPoint(tester, id));
+      await tester.pump(const Duration(milliseconds: 450));
+      expectAnchored(tester, id);
+      expect(find.text(id), findsOneWidget);
+    }
+    await mouse.removePointer();
+    await tester.pump();
+    expect(bubble, findsNothing);
+    await tester.tapAt(seatPoint(tester, upper), kind: PointerDeviceKind.mouse);
+    await tester.pump();
+    expect(painter(tester).selection.selectedIds, [upper]);
+    expect(bubble, findsNothing);
+    await tester.pump(const Duration(milliseconds: 450));
+    expectAnchored(tester, upper);
+    expect(find.text('990.000 ₫ · Đang chọn'), findsOneWidget);
+  });
+
+  testWidgets('Purchased STANDING-A-A03 hover stays by the standing section', (
+    tester,
+  ) async {
+    const id = 'STANDING-A-A03';
+    String? stored;
+    final repository = BookingRepository(
+      read: () async => stored,
+      write: (value) async => stored = value,
+    );
+    await repository.save(
+      Booking(
+        id: 'standing-tooltip-review',
+        timestamp: DateTime.utc(2026, 11, 28),
+        tickets: [
+          BookingTicket.fromPosition(
+            mockVenue.positions.firstWhere((seat) => seat.id == id),
+          ),
+        ],
+      ),
+    );
+    await launch(tester, repository: repository);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(5, 5));
+    final target = seatPoint(tester, id);
+    await mouse.moveTo(target);
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.text('990.000 ₫ · Đã đặt · Vé của bạn'), findsOneWidget);
+    expect(
+      (tester.getCenter(find.text(id)).dy - target.dy).abs(),
+      lessThan(72),
+    );
+    expectAnchored(tester, id);
+    await mouse.removePointer();
+  });
+
+  testWidgets('Touch taps inspect and toggle only available seats', (
+    tester,
+  ) async {
+    await launch(tester, size: const Size(300, 490));
+    const available = 'STANDARD-D-E05';
+    final visible = Offset.zero & tester.view.physicalSize;
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+    scroll.position.jumpTo(seatPoint(tester, available).dy - 470);
+    await tester.pump();
+    expect(visible.contains(seatPoint(tester, available)), isTrue);
+    await tester.tapAt(seatPoint(tester, available));
+    await tester.pump();
+    expectAnchored(tester, available);
+    final clippedCard = tester.getRect(card);
+    expect(visible.contains(clippedCard.bottomRight), isTrue);
+    expect(painter(tester).selection.selectedIds, [available]);
+    expect(find.text('690.000 ₫ · Đang chọn'), findsOneWidget);
+
+    await tester.tapAt(seatPoint(tester, available));
+    await tester.pump();
+    expectAnchored(tester, available);
+    expect(find.text('690.000 ₫ · Còn trống'), findsOneWidget);
+    expect(painter(tester).selection.selectedIds, isEmpty);
+
+    const booked = 'VIP-A-A01';
+    const locked = 'VIP-A-B06';
+    for (final (id, status) in [(booked, 'Đã đặt'), (locked, 'Bị khóa')]) {
+      await tester.tapAt(seatPoint(tester, id));
+      await tester.pump();
+      expectAnchored(tester, id);
+      expect(find.text('1.400.000 ₫ · $status'), findsOneWidget);
+      expect(painter(tester).selection.selectedIds, isEmpty);
+    }
+
+    await tester.longPressAt(seatPoint(tester, available));
+    await tester.pump();
+    expectAnchored(tester, available);
+    expect(painter(tester).selection.selectedIds, isEmpty);
+    await tester.tapAt(seatPoint(tester, available));
+    await tester.tapAt(tester.getCenter(map));
+    await tester.pump();
+    expect(bubble, findsNothing);
+    expect(painter(tester).selection.selectedIds, [available]);
+  });
+
+  testWidgets(
+    'Pan and pinch dismiss touch information without toggling seats',
+    (tester) async {
+      await launch(tester);
+      const id = 'VIP-A-B05';
+      final panFrom = seatPoint(tester, id);
+      await tester.tapAt(panFrom);
+      await tester.pump();
+      expectAnchored(tester, id);
+      await tester.dragFrom(panFrom, const Offset(24, 26));
+      await tester.pump();
+      expect(bubble, findsNothing);
+      expect(painter(tester).selection.selectedIds, [id]);
+
+      final held = await tester.startGesture(panFrom);
+      await tester.pump(const Duration(milliseconds: 550));
+      await tester.pump();
+      expectAnchored(tester, id);
+      await held.moveBy(const Offset(1, 1));
+      await held.up();
+      await tester.pump();
+      expectAnchored(tester, id);
+      expect(painter(tester).selection.selectedIds, [id]);
+      final left = await tester.startGesture(panFrom, pointer: 1);
+      final right = await tester.startGesture(
+        seatPoint(tester, 'VIP-B-B02'),
+        pointer: 2,
+      );
+      await left.moveBy(const Offset(-30, 0));
+      await right.moveBy(const Offset(30, 0));
+      await left.up();
+      await right.up();
+      await tester.pump(const Duration(milliseconds: 550));
+      expect(bubble, findsNothing);
+      expect(painter(tester).camera.zoom, greaterThan(1));
+      expect(painter(tester).selection.selectedIds, [id]);
     },
   );
 
@@ -233,6 +403,7 @@ void main() {
       expect(painter(tester).camera.isAtFit(tester.getSize(map)), isTrue);
       expect(painter(tester).camera.zoom, lessThanOrEqualTo(1.3));
       expect(painter(tester).locatedId.value, 'STANDING-A-A02');
+      expectAnchored(tester, 'STANDING-A-A02');
       expect(find.text('STANDING-A-A02'), findsOneWidget);
       expect(find.text('ĐỨNG A · Khu đứng'), findsOneWidget);
       expect(find.text('990.000 ₫ · Đang chọn'), findsOneWidget);
@@ -246,8 +417,7 @@ void main() {
         of: find.text('STANDING-A-A02'),
         matching: find.byWidgetPredicate(
           (widget) =>
-              widget is FadeTransition &&
-              widget.child is CustomSingleChildLayout,
+              widget is FadeTransition && widget.child is SeatInfoBubble,
         ),
       );
       expect(
@@ -392,6 +562,8 @@ void main() {
       await tester.tapAt(seatPoint(tester, 'VIP-A-B02'));
       await tester.pump();
       expect(find.text('Chưa chọn vị trí'), findsOneWidget);
+      expectAnchored(tester, 'VIP-A-B02');
+      expect(find.text('1.400.000 ₫ · Đã đặt · Vé của bạn'), findsOneWidget);
       await tester.longPressAt(seatPoint(tester, 'VIP-A-B02'));
       await tester.pump();
       expect(find.text('1.400.000 ₫ · Đã đặt · Vé của bạn'), findsOneWidget);
@@ -407,9 +579,11 @@ void main() {
       ) {
         await tester.pump(const Duration(milliseconds: 50));
       }
+      await tester.pump();
       expect(renderer.locatedId.value, 'VIP-A-B02');
       expect(renderer.camera.zoom, 1);
       expect(renderer.selection.selectedIds, isEmpty);
+      expectAnchored(tester, 'VIP-A-B02');
       expect(find.text('1.400.000 ₫ · Đã đặt · Vé của bạn'), findsOneWidget);
       await tester.pumpAndSettle();
     },
