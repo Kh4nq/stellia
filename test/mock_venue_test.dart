@@ -42,6 +42,37 @@ void main() {
     expect(snapshot(venue), orderedEquals(snapshot(buildMockVenue())));
   });
 
+  test('Orbit markers and the two chair shapes share their hit geometry', () {
+    final venue = buildMockVenue();
+    expect(venue.sections.map((section) => section.label.split(' · ').first), [
+      'Orbit A',
+      'Orbit B',
+      'Lunar A',
+      'Lunar B',
+      'Star A',
+      'Star B',
+      'Star C',
+      'Star D',
+    ]);
+    final orbit = venue.sections[0].positions.first;
+    final lunar = venue.sections[2].positions.first;
+    final star = venue.sections[4].positions.first;
+    expect(orbit.roundedBounds, isNull);
+    expect(orbit.bounds.width, orbit.bounds.height);
+    expect(lunar.bounds.width, greaterThan(star.bounds.width));
+    expect(
+      lunar.roundedBounds!.tlRadiusX,
+      greaterThan(star.roundedBounds!.tlRadiusX),
+    );
+    for (final seat in [orbit, lunar, star]) {
+      expect(seat.contains(seat.bounds.center), isTrue);
+      expect(
+        seat.contains(seat.bounds.topLeft + const Offset(0.1, 0.1)),
+        isFalse,
+      );
+    }
+  });
+
   test('Position geometry fits curved sections and leaves clear aisles', () {
     final venue = buildMockVenue();
     final venueBounds = Offset.zero & venue.size;

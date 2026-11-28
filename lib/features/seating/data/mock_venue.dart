@@ -8,53 +8,68 @@ Venue buildMockVenue() {
   return Venue(
     size: const Size(360, 423),
     mainStage: const CurvedBand(
-      Rect.fromLTRB(66, 13, 294, 39),
-      topBow: -8,
-      bottomBow: 10,
-      bottomInset: 6,
+      Rect.fromLTRB(50, 23, 310, 49),
+      topBow: -13,
+      bottomBow: 9,
+      bottomInset: 18,
     ),
-    catwalk: const Rect.fromLTRB(172, 46, 188, 193),
-    satelliteStage: Rect.fromCircle(center: const Offset(180, 196), radius: 17),
+    catwalk: const Rect.fromLTRB(171, 52, 189, 197),
+    satelliteStage: Rect.fromCircle(center: const Offset(180, 199), radius: 21),
     entrance: const Offset(180, 410),
     sections: [
-      for (final (index, left) in [65.0, 204.0].indexed)
+      for (final (index, left) in [60.0, 200.0].indexed)
         _section(
           SeatZone.standing,
           index,
-          'ĐỨNG',
           'STANDING',
-          Rect.fromLTWH(left, 60, 91, 74),
+          'Orbit',
+          CurvedBand(
+            Rect.fromLTWH(left, 71, 100, 67),
+            topBow: 5,
+            bottomBow: 9,
+            bottomInset: 3,
+          ),
           rows: 4,
           columns: 5,
-          horizontalInset: 13,
+          horizontalInset: 12,
           rowSpacing: 14,
-          markSize: const Size.square(7.5),
+          markSize: const Size.square(7),
         ),
-      for (final (index, left) in [10.0, 209.0].indexed)
+      for (final (index, left) in [13.0, 207.0].indexed)
         _section(
           SeatZone.vip,
           index,
           'VIP',
-          'VIP',
-          Rect.fromLTWH(left, 151, 141, 105),
+          'Lunar',
+          CurvedBand(
+            Rect.fromLTWH(left, 150, 140, 106),
+            topBow: 9,
+            bottomBow: 11,
+            bottomInset: 5,
+          ),
           rows: 5,
           columns: 6,
-          horizontalInset: 13,
-          rowSpacing: 16,
-          markSize: const Size(9.5, 7.5),
+          horizontalInset: 15,
+          rowSpacing: 17,
+          markSize: const Size(12.5, 9),
         ),
-      for (final (index, left) in [0.0, 92.0, 186.0, 278.0].indexed)
+      for (final (index, left) in [10.0, 95.0, 185.0, 273.0].indexed)
         _section(
           SeatZone.standard,
           index,
-          'PHỔ THÔNG',
           'STANDARD',
-          Rect.fromLTWH(left, 280, 82, 102),
+          'Star',
+          CurvedBand(
+            Rect.fromLTWH(left, index == 0 || index == 3 ? 271 : 280, 77, 94),
+            topBow: 5,
+            bottomBow: 8,
+            bottomInset: 3,
+          ),
           rows: 5,
           columns: 5,
-          horizontalInset: 12,
-          rowSpacing: 15,
-          markSize: const Size(9, 7.5),
+          horizontalInset: 11,
+          rowSpacing: 14,
+          markSize: const Size(8.5, 7),
         ),
     ],
   );
@@ -63,9 +78,9 @@ Venue buildMockVenue() {
 VenueSection _section(
   SeatZone zone,
   int sectionIndex,
-  String labelPrefix,
   String idPrefix,
-  Rect edges, {
+  String labelPrefix,
+  CurvedBand band, {
   required int rows,
   required int columns,
   required double horizontalInset,
@@ -73,7 +88,7 @@ VenueSection _section(
   required Size markSize,
 }) {
   final letter = String.fromCharCode(65 + sectionIndex);
-  final band = CurvedBand(edges, topBow: 7, bottomBow: 10);
+  final edges = band.edges;
   final positions = <SeatPosition>[];
   for (var row = 0; row < rows; row++) {
     for (var column = 0; column < columns; column++) {
@@ -82,7 +97,7 @@ VenueSection _section(
           horizontalInset +
           (edges.width - 2 * horizontalInset) * column / (columns - 1);
       final fraction = (x - edges.left) / edges.width;
-      final center = Offset(x, band.topAt(fraction) + 27 + row * rowSpacing);
+      final center = Offset(x, band.topAt(fraction) + 20 + row * rowSpacing);
       final rowName = String.fromCharCode(65 + row);
       final number = (column + 1).toString().padLeft(2, '0');
       positions.add(
@@ -103,6 +118,7 @@ VenueSection _section(
   return VenueSection(
     label: '$labelPrefix $letter · ${positions.length}',
     band: band,
+    columns: columns,
     positions: positions,
   );
 }

@@ -3,10 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/stellia_style.dart';
 import '../../booking/ticket_format.dart';
 import '../data/venue.dart';
 import '../seat_selection_controller.dart';
-import 'seat_map_painter.dart';
 
 class SeatInfoBubble extends StatelessWidget {
   const SeatInfoBubble({
@@ -42,9 +42,9 @@ class SeatInfoBubble extends StatelessWidget {
             liveRegion: true,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: SeatMapColors.panel,
-                border: Border.all(color: SeatMapColors.border),
-                borderRadius: BorderRadius.circular(7),
+                color: StelliaPalette.panel,
+                border: Border.all(color: const Color(0xFF635578)),
+                borderRadius: BorderRadius.circular(9),
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
@@ -67,7 +67,7 @@ class SeatInfoBubble extends StatelessWidget {
                       Text(
                         '${formatPrice(position.zone.price)} · $status',
                         style: const TextStyle(
-                          color: SeatMapColors.secondaryText,
+                          color: StelliaPalette.secondaryText,
                         ),
                       ),
                     ],
@@ -110,7 +110,7 @@ class _RenderSeatInfoLayout extends RenderShiftedBox {
 
   static const _gap = 9.0;
   final _arrow = Path();
-  final _arrowPaint = Paint()..color = SeatMapColors.panel;
+  final _arrowPaint = Paint()..color = StelliaPalette.panel;
   Rect _viewport;
   Rect _seat;
 

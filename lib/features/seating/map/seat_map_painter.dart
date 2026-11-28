@@ -1,24 +1,16 @@
 import 'dart:math' as math;
+import 'dart:ui' show Picture;
 
 import 'package:flutter/animation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
+import '../../../design/stellia_style.dart';
 import '../data/venue.dart';
 import '../seat_selection_controller.dart';
+import 'arena_art.dart';
 import 'seat_map_camera.dart';
 import 'seat_map_inspection.dart';
-
-abstract final class SeatMapColors {
-  static const lavender = Color(0xFFB9AFEA);
-  static const pink = Color(0xFFF1CFDE);
-  static const booked = Color(0xFF454C63);
-  static const owned = Color(0xFFE1AA9D);
-  static const locked = Color(0xFF768098);
-  static const panel = Color(0xFF1C2035);
-  static const border = Color(0xFF363B54);
-  static const secondaryText = Color(0xFFBBC0D6);
-}
 
 class SeatMapPainter extends CustomPainter {
   SeatMapPainter(
@@ -48,250 +40,217 @@ class SeatMapPainter extends CustomPainter {
   final Animation<double> pulse;
   final Venue venue;
 
-  late final Path _stage = _bandPath(venue.mainStage);
-  late final List<Path> _sections = [
-    for (final section in venue.sections) _bandPath(section.band),
-  ];
-  late final List<_PositionMark> _positions = [
-    for (final position in venue.positions) _PositionMark(position),
-  ];
-  late final List<_Label> _labels = [
-    _Label(
-      'SÂN KHẤU CHÍNH',
-      venue.mainStage.edges.center,
-      color: const Color(0xFF17192D),
-      fontSize: 10,
-      fontWeight: FontWeight.w700,
-    ),
-    for (final section in venue.sections)
-      _Label(
-        section.label,
-        Offset(section.band.edges.center.dx, section.band.topAt(0.5) + 9),
-        color: SeatMapColors.secondaryText,
-        fontSize: 8.5,
-      ),
-    _Label(
-      'LỐI VÀO',
-      venue.entrance,
-      color: SeatMapColors.secondaryText,
-      fontSize: 8.5,
-    ),
-  ];
-
-  final _sectionFill = Paint()..color = const Color(0xFF191C30);
-  final _sectionOutline = Paint()
-    ..color = const Color(0xFF2D3149)
-    ..style = PaintingStyle.stroke;
-  final _stageFill = Paint()..color = const Color(0xFFA59BD0);
-  final _catwalkFill = Paint()..color = const Color(0xFF34324E);
-  final _catwalkOutline = Paint()
-    ..color = SeatMapColors.lavender
-    ..style = PaintingStyle.stroke;
-  final _satelliteFill = Paint()..color = const Color(0xFF23263E);
-  final _satelliteOutline = Paint()
-    ..color = SeatMapColors.lavender
+  late final _art = ArenaArt(venue);
+  Picture? _arena;
+  late final _marks = [for (final seat in venue.positions) _SeatMark(seat)];
+  final _fill = Paint();
+  final _detail = Paint();
+  final _zoneOutline = Paint()
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 3.5;
-  final _positionPaint = Paint();
-  final _hoverOutline = Paint()
-    ..color = const Color(0xFFE4DAFF)
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 1;
-  final _ownedOutline = Paint()
-    ..color = SeatMapColors.owned
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.6;
-  final _dimOwnedOutline = Paint()
-    ..color = SeatMapColors.owned.withAlpha(165)
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.6;
-  final _locateOutline = Paint()
-    ..color = SeatMapColors.pink
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.6;
-  static final _dimSelected = SeatMapColors.pink.withAlpha(160);
-  static final _dimBooked = SeatMapColors.booked.withAlpha(110);
-  final _glyphPaint = Paint()
-    ..color = const Color(0xFF25283C)
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.25
+    ..strokeWidth = 1.0;
+  final _hoverOutline = _outline(const Color(0xFFE4EDFF), 1.05);
+  final _selectedOutline = _outline(const Color(0xC9F5C5DF), 0.75);
+  final _halo = _outline(const Color(0x43F7A8CE), 2.6);
+  final _ownedOutline = _outline(StelliaPalette.owned, 1.55);
+  final _dimOwnedOutline = _outline(const Color(0xA7E6AC9D), 1.55);
+  final _locateOutline = _outline(StelliaPalette.pink, 1.3);
+  final _locateHalo = _outline(const Color(0x59F3BFD7), 0.9);
+  final _glyph = _outline(const Color(0xFF2B203D), 1.25)
     ..strokeCap = StrokeCap.round
     ..strokeJoin = StrokeJoin.round;
-  final _selectedGlyph = Path()
-    ..moveTo(-2.1, 0)
-    ..lineTo(-0.6, 1.5)
-    ..lineTo(2.3, -1.5);
-  final _lockedGlyph = Path()
-    ..moveTo(-1.65, -1.65)
-    ..lineTo(1.65, 1.65)
-    ..moveTo(1.65, -1.65)
-    ..lineTo(-1.65, 1.65);
+  final _check = Path()
+    ..moveTo(-2.05, 0)
+    ..lineTo(-0.6, 1.45)
+    ..lineTo(2.25, -1.45);
+  final _lock = Path()
+    ..moveTo(-1.6, -1.6)
+    ..lineTo(1.6, 1.6)
+    ..moveTo(1.6, -1.6)
+    ..lineTo(-1.6, 1.6);
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final transform = camera.transformFor(size);
+    final visible = Rect.fromPoints(
+      transform.viewportToWorld(Offset.zero),
+      transform.viewportToWorld(size.bottomRight(Offset.zero)),
+    );
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     canvas.translate(transform.origin.dx, transform.origin.dy);
     canvas.scale(transform.scale);
+    canvas.drawPicture(_arena ??= _art.record());
 
-    for (final section in _sections) {
-      canvas.drawPath(section, _sectionFill);
-      canvas.drawPath(section, _sectionOutline);
+    final active = filter.value;
+    if (active != null) {
+      _zoneOutline.color = _filteredOutline[active]!;
+      for (final (index, section) in venue.sections.indexed) {
+        if (section.zone == active) {
+          canvas.drawPath(_art.sections[index], _zoneOutline);
+        }
+      }
     }
-    canvas.drawRect(venue.catwalk, _catwalkFill);
-    canvas.drawRect(venue.catwalk, _catwalkOutline);
-    canvas.drawPath(_stage, _stageFill);
-    canvas.drawOval(venue.satelliteStage, _satelliteFill);
-    canvas.drawOval(venue.satelliteStage, _satelliteOutline);
 
     final selectedIds = selection.selectedIds;
-    final zone = filter.value;
     final target = locatedId.value;
     final hovered = inspection.hovered;
     Offset? locateCenter;
-    for (final mark in _positions) {
-      final position = mark.position;
-      final selected = selectedIds.contains(position.id);
-      final owned = selection.isPurchased(position.id);
-      final located = target == position.id;
-      final dim = zone != null && zone != position.zone && !located;
-      _positionPaint.color = selected
-          ? (dim ? _dimSelected : SeatMapColors.pink)
+    for (final mark in _marks) {
+      final seat = mark.position;
+      final located = target == seat.id;
+      if (!located && !visible.overlaps(mark.paintBounds)) continue;
+      final dim = active != null && active != seat.zone && !located;
+      final selected = selectedIds.contains(seat.id);
+      final owned = selection.isPurchased(seat.id);
+      final available =
+          !owned && seat.availability == SeatAvailability.available;
+      final hover =
+          identical(hovered, seat) && !dim && selection.canSelect(seat);
+
+      if (selected && !dim) canvas.drawRRect(mark.glow, _halo);
+      _fill.color = selected
+          ? (dim ? _dimSelected : StelliaPalette.pink)
           : owned
-          ? (dim ? _dimBooked : SeatMapColors.booked)
+          ? (dim ? _dimBooked : StelliaPalette.booked)
           : (dim ? mark.dimColor : mark.color);
-      final roundedBounds = position.roundedBounds;
-      if (roundedBounds == null) {
-        canvas.drawOval(position.bounds, _positionPaint);
+      final rounded = seat.roundedBounds;
+      if (rounded == null) {
+        canvas.drawOval(seat.bounds, _fill);
       } else {
-        canvas.drawRRect(roundedBounds, _positionPaint);
+        canvas.drawRRect(rounded, _fill);
       }
+      if (available && !selected && !dim) _seatDetail(canvas, mark);
       if (owned) {
-        canvas.drawRRect(
-          mark.hoverBounds,
-          dim ? _dimOwnedOutline : _ownedOutline,
-        );
+        canvas.drawRRect(mark.outline, dim ? _dimOwnedOutline : _ownedOutline);
+      } else if (selected && !dim) {
+        canvas.drawRRect(mark.outline, _selectedOutline);
       }
-      final glyph = selected
-          ? _selectedGlyph
-          : position.availability == SeatAvailability.locked
-          ? _lockedGlyph
-          : null;
-      if (glyph != null) {
+      if (selected || seat.availability == SeatAvailability.locked) {
         canvas.save();
         canvas.translate(mark.center.dx, mark.center.dy);
-        canvas.drawPath(glyph, _glyphPaint);
+        canvas.drawPath(selected ? _check : _lock, _glyph);
         canvas.restore();
       }
-      if (identical(hovered, position) &&
-          !dim &&
-          selection.canSelect(position)) {
-        canvas.drawRRect(mark.hoverBounds, _hoverOutline);
-      }
+      if (hover) canvas.drawRRect(mark.outline, _hoverOutline);
       if (located) locateCenter = mark.center;
     }
-    for (final label in _labels) {
-      label.text.paint(canvas, label.topLeft);
-    }
     if (locateCenter != null) {
-      final radius = 9 + 2.5 * math.sin(pulse.value * math.pi * 6);
-      canvas.drawCircle(locateCenter, radius, _locateOutline);
+      final wave = (math.sin(pulse.value * math.pi * 6) + 1) / 2;
+      canvas.drawCircle(locateCenter, 9 + wave * 2.5, _locateOutline);
+      canvas.drawCircle(locateCenter, 12 + wave * 3.5, _locateHalo);
     }
     canvas.restore();
   }
 
-  @override
-  bool shouldRepaint(covariant SeatMapPainter oldDelegate) {
-    return oldDelegate.camera != camera ||
-        oldDelegate.selection != selection ||
-        oldDelegate.filter != filter ||
-        oldDelegate.inspection != inspection ||
-        oldDelegate.locatedId != locatedId ||
-        oldDelegate.pulse != pulse;
-  }
-
-  void dispose() {
-    for (final label in _labels) {
-      label.text.dispose();
+  void _seatDetail(Canvas canvas, _SeatMark mark) {
+    _detail.color = mark.shadow;
+    canvas.drawRRect(mark.cushion, _detail);
+    if (mark.arms case final Path arms) {
+      _detail.color = const Color(0xDDE3D9FF);
+      canvas.drawPath(arms, _detail);
     }
   }
+
+  @override
+  bool shouldRepaint(covariant SeatMapPainter oldDelegate) =>
+      oldDelegate.camera != camera ||
+      oldDelegate.selection != selection ||
+      oldDelegate.filter != filter ||
+      oldDelegate.inspection != inspection ||
+      oldDelegate.locatedId != locatedId ||
+      oldDelegate.pulse != pulse;
+
+  void dispose() => _arena?.dispose();
+
+  static const _dimSelected = Color(0xA3F3BFD7);
+  static const _dimBooked = Color(0x59505771);
+  static const _filteredOutline = {
+    SeatZone.standing: Color(0xAF9DC9F5),
+    SeatZone.vip: Color(0xAFC2B0F4),
+    SeatZone.standard: Color(0xAF98AECC),
+  };
 }
 
-Path _bandPath(CurvedBand band) {
-  final edge = band.edges;
-  return Path()
-    ..moveTo(edge.left, edge.top)
-    ..quadraticBezierTo(
-      edge.center.dx,
-      edge.top + 2 * band.topBow,
-      edge.right,
-      edge.top,
-    )
-    ..lineTo(edge.right - band.bottomInset, edge.bottom)
-    ..quadraticBezierTo(
-      edge.center.dx,
-      edge.bottom + 2 * band.bottomBow,
-      edge.left + band.bottomInset,
-      edge.bottom,
-    )
-    ..close();
-}
+Paint _outline(Color color, double width) => Paint()
+  ..color = color
+  ..style = PaintingStyle.stroke
+  ..strokeWidth = width;
 
-class _PositionMark {
-  _PositionMark(this.position)
+class _SeatMark {
+  _SeatMark(this.position)
     : center = position.bounds.center,
       color = switch (position.availability) {
-        SeatAvailability.locked => SeatMapColors.locked,
-        SeatAvailability.booked => SeatMapColors.booked,
+        SeatAvailability.locked => StelliaPalette.locked,
+        SeatAvailability.booked => StelliaPalette.booked,
         SeatAvailability.available => switch (position.zone) {
-          SeatZone.standing => const Color(0xFFADC4ED),
-          SeatZone.vip => SeatMapColors.lavender,
-          SeatZone.standard => const Color(0xFF97A7CA),
+          SeatZone.standing => StelliaPalette.moonlight,
+          SeatZone.vip => StelliaPalette.lavender,
+          SeatZone.standard => StelliaPalette.silverBlue,
         },
+      },
+      shadow = switch (position.zone) {
+        SeatZone.standing => const Color(0xFF5881B0),
+        SeatZone.vip => const Color(0xFF957FC5),
+        SeatZone.standard => const Color(0xFF6C83A2),
       } {
-    dimColor = color.withAlpha(95);
-    hoverBounds =
-        (position.roundedBounds ??
-                RRect.fromRectXY(
-                  position.bounds,
-                  position.bounds.width / 2,
-                  position.bounds.height / 2,
-                ))
-            .inflate(1);
+    final bounds = position.bounds;
+    final shell =
+        position.roundedBounds ??
+        RRect.fromRectAndRadius(bounds, Radius.circular(bounds.width / 2));
+    outline = shell.inflate(1);
+    glow = shell.inflate(1.4);
+    paintBounds = bounds.inflate(4);
+    dimColor = color.withAlpha(79);
+    cushion = switch (position.zone) {
+      SeatZone.standing => RRect.fromRectAndRadius(
+        Rect.fromCircle(center: center, radius: 1.25),
+        const Radius.circular(1.25),
+      ),
+      SeatZone.vip => RRect.fromRectAndRadius(
+        Rect.fromLTRB(
+          bounds.left + 2.15,
+          bounds.top + 2.1,
+          bounds.right - 2.15,
+          bounds.bottom - 0.7,
+        ),
+        const Radius.circular(1.4),
+      ),
+      SeatZone.standard => RRect.fromRectAndRadius(
+        Rect.fromLTRB(
+          bounds.left + 0.55,
+          bounds.bottom - 2,
+          bounds.right - 0.55,
+          bounds.bottom - 0.5,
+        ),
+        const Radius.circular(0.6),
+      ),
+    };
+    if (position.zone == SeatZone.vip) {
+      arms = Path()
+        ..addRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(bounds.left + 0.55, bounds.top + 2.35, 1.05, 4.25),
+            const Radius.circular(0.5),
+          ),
+        )
+        ..addRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(bounds.right - 1.6, bounds.top + 2.35, 1.05, 4.25),
+            const Radius.circular(0.5),
+          ),
+        );
+    }
   }
+
   final SeatPosition position;
   final Offset center;
   final Color color;
+  final Color shadow;
   late final Color dimColor;
-  late final RRect hoverBounds;
-}
-
-class _Label {
-  factory _Label(
-    String label,
-    Offset center, {
-    required Color color,
-    required double fontSize,
-    FontWeight fontWeight = FontWeight.w500,
-  }) {
-    final text = TextPainter(
-      text: TextSpan(
-        text: label,
-        style: TextStyle(
-          color: color,
-          fontSize: fontSize,
-          fontWeight: fontWeight,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    return _Label._(text, center - Offset(text.width / 2, text.height / 2));
-  }
-
-  const _Label._(this.text, this.topLeft);
-
-  final TextPainter text;
-  final Offset topLeft;
+  late final RRect outline;
+  late final RRect glow;
+  late final Rect paintBounds;
+  late final RRect cushion;
+  Path? arms;
 }

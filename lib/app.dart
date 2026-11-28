@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'design/stellia_style.dart';
 import 'features/booking/booking_repository.dart';
 import 'features/seating/seat_map_screen.dart';
 
@@ -15,10 +16,12 @@ class StelliaApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFB9AFEA),
+          seedColor: StelliaPalette.lavender,
           brightness: Brightness.dark,
+          surface: StelliaPalette.panel,
         ),
-        scaffoldBackgroundColor: const Color(0xFF121425),
+        scaffoldBackgroundColor: StelliaPalette.midnight,
+        fontFamily: StelliaType.sans,
       ),
       home: SeatMapScreen(bookingRepository: bookingRepository),
     );

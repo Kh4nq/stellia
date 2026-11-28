@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/stellia_style.dart';
 import '../data/venue.dart';
 import '../seat_selection_controller.dart';
 import 'seat_info_bubble.dart';
@@ -65,6 +66,7 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
   ScrollPosition? _pageScroll;
   Size _viewport = Size.zero;
   Size _screenSize = Size.zero;
+  bool _viewportRelayout = false;
 
   @override
   void initState() {
@@ -352,11 +354,19 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final viewport = Size(width, width / venue.size.aspectRatio);
+        final viewport = Size(
+          width,
+          constraints.hasBoundedHeight
+              ? constraints.maxHeight
+              : width / venue.size.aspectRatio,
+        );
         if (!_viewport.isEmpty &&
             (_viewport != viewport || _screenSize != screenSize)) {
+          _viewportRelayout = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) dismissInformation();
+            if (!mounted) return;
+            _viewportRelayout = false;
+            dismissInformation();
           });
         }
         _viewport = viewport;
@@ -454,6 +464,9 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
                 child: ListenableBuilder(
                   listenable: _inspectionChanges,
                   builder: (context, _) {
+                    // Rotation may reparent the Canvas before its new ancestors
+                    // have layout data for global-to-local conversion.
+                    if (_viewportRelayout) return const SizedBox.shrink();
                     final locatedId = _locatedId.value;
                     final position = locatedId == null
                         ? _inspection.details
@@ -507,9 +520,9 @@ class _ResetViewControl extends StatelessWidget {
           minimumSize: const Size.square(40),
           padding: EdgeInsets.zero,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          backgroundColor: SeatMapColors.panel,
-          foregroundColor: SeatMapColors.lavender,
-          side: const BorderSide(color: SeatMapColors.border),
+          backgroundColor: const Color(0xF3242039),
+          foregroundColor: StelliaPalette.lavender,
+          side: const BorderSide(color: Color(0xFF64557F)),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),

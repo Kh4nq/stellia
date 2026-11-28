@@ -9,6 +9,12 @@ enum SeatZone {
 
   final String label;
   final int price;
+
+  double get seatCorner => switch (this) {
+    SeatZone.standing => 0,
+    SeatZone.vip => 2.5,
+    SeatZone.standard => 1.25,
+  };
 }
 
 enum SeatAvailability { available, booked, locked }
@@ -21,7 +27,7 @@ class SeatPosition {
     required this.availability,
   }) : roundedBounds = zone == SeatZone.standing
            ? null
-           : RRect.fromRectXY(bounds, 1.8, 1.8);
+           : RRect.fromRectXY(bounds, zone.seatCorner, zone.seatCorner);
 
   final String id;
   final SeatZone zone;
@@ -65,12 +71,16 @@ class VenueSection {
   VenueSection({
     required this.label,
     required this.band,
+    required this.columns,
     required List<SeatPosition> positions,
   }) : positions = List.unmodifiable(positions);
 
   final String label;
   final CurvedBand band;
+  final int columns;
   final List<SeatPosition> positions;
+
+  SeatZone get zone => positions.first.zone;
 }
 
 class Venue {

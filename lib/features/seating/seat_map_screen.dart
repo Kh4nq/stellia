@@ -1,13 +1,15 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../design/stellia_style.dart';
 import '../booking/booking_repository.dart';
 import '../booking/booking_screen.dart';
+import 'arena_controls.dart';
 import 'data/mock_venue.dart';
 import 'data/venue.dart';
 import 'map/interactive_seat_map.dart';
-import 'map/seat_map_painter.dart';
 import 'seat_selection_controller.dart';
 import 'ticket_sheet.dart';
 
@@ -94,198 +96,183 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final subtitleStyle = Theme.of(context).textTheme.bodyMedium
-        ?.copyWith(color: SeatMapColors.secondaryText);
-    return Scaffold(
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+  Widget build(BuildContext context) => Scaffold(
+    body: DecoratedBox(
+      decoration: const BoxDecoration(gradient: StelliaPalette.atmosphere),
+      child: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // Android can mount the Flutter view before its first window metrics.
+            if (constraints.biggest.isEmpty) return const SizedBox.shrink();
+            return constraints.maxWidth >= 670
+                ? _landscape(constraints)
+                : _portrait();
+          },
+        ),
+      ),
+    ),
+  );
+
+  Widget _filters() => ValueListenableBuilder<SeatZone?>(
+    valueListenable: _filter,
+    builder: (context, active, _) =>
+        ArenaFilters(active: active, onChange: (zone) => _filter.value = zone),
+  );
+
+  Widget _arenaFrame({required Widget map}) => StelliaSurface(
+    radius: 17,
+    gradient: const RadialGradient(
+      center: Alignment(0, -0.9),
+      radius: 1.05,
+      colors: [Color(0xFF292340), Color(0xFF16182D), Color(0xFF111427)],
+      stops: [0, 0.52, 1],
+    ),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 10, 6, 6),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.brightness_5_rounded,
+                  size: 12,
+                  color: StelliaPalette.lavender,
+                ),
+                const SizedBox(width: 6),
+                const Expanded(
+                  child: Text('Stellia Arena', style: StelliaType.caption),
+                ),
+                ValueListenableBuilder<SeatZone?>(
+                  valueListenable: _filter,
+                  builder: (context, active, _) => Text(
+                    active == null
+                        ? '${mockVenue.positions.length} vị trí'
+                        : '${_zoneCounts[active]} vị trí ${active.label}',
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: StelliaPalette.secondaryText,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          map,
+        ],
+      ),
+    ),
+  );
+
+  Widget _map() =>
+      InteractiveSeatMap(key: _mapKey, selection: _selection, filter: _filter);
+
+  Widget _summary() => TicketSummary(selection: _selection, onExpand: _expand);
+
+  Widget _portrait() => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 520),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 5, 14, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final naturalHeight =
+                      math.max(0.0, constraints.maxWidth - 16) /
+                      mockVenue.size.aspectRatio;
+                  final mapHeight = (constraints.maxHeight - 251)
+                      .clamp(math.min(naturalHeight, 285), naturalHeight)
+                      .toDouble();
+                  return SingleChildScrollView(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                'Chọn vị trí',
-                                style: TextStyle(
-                                  fontFamily: 'serif',
-                                  fontSize: 34,
-                                ),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: _showTickets,
-                              child: const Text('Vé của tôi'),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        ValueListenableBuilder<SeatZone?>(
-                          valueListenable: _filter,
-                          builder: (context, active, _) => Column(
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      'Stellia Arena',
-                                      style: subtitleStyle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Flexible(
-                                    flex: 2,
-                                    child: Text(
-                                      active == null
-                                          ? '${mockVenue.positions.length} vị trí'
-                                          : '${_zoneCounts[active]} vị trí ${active.label}',
-                                      style: subtitleStyle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 14),
-                              Row(
-                                spacing: 8,
-                                children: [
-                                  for (final zone in [null, ...SeatZone.values])
-                                    Expanded(
-                                      child: _ZoneLabel(
-                                        zone?.label ?? 'Tất cả',
-                                        active: active == zone,
-                                        onTap: () => _filter.value = zone,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        InteractiveSeatMap(
-                          key: _mapKey,
-                          selection: _selection,
-                          filter: _filter,
-                        ),
+                        ArenaHeader(wide: false, onShowTickets: _showTickets),
+                        const SizedBox(height: 13),
+                        _filters(),
                         const SizedBox(height: 9),
-                        const Wrap(
-                          spacing: 16,
-                          runSpacing: 6,
-                          children: [
-                            _LegendItem('Còn trống', SeatMapColors.lavender),
-                            _LegendItem('Đang chọn', SeatMapColors.pink),
-                            _LegendItem('Đã đặt', SeatMapColors.booked),
-                            _LegendItem('Bị khóa', SeatMapColors.locked),
-                            _LegendItem(
-                              'Vé của tôi',
-                              SeatMapColors.booked,
-                              outline: SeatMapColors.owned,
-                            ),
-                          ],
+                        _arenaFrame(
+                          map: SizedBox(height: mapHeight, child: _map()),
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(3, 9, 0, 13),
+                          child: ArenaLegend(),
                         ),
                       ],
                     ),
-                  ),
-                  TicketSummary(selection: _selection, onExpand: _expand),
-                ],
+                  );
+                },
               ),
             ),
-          ),
+            _summary(),
+          ],
         ),
       ),
-    );
-  }
-}
-
-class _ZoneLabel extends StatelessWidget {
-  const _ZoneLabel(this.label, {required this.active, required this.onTap});
-
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final shape = RoundedRectangleBorder(
-      side: BorderSide(
-        color: active ? SeatMapColors.lavender : SeatMapColors.border,
-      ),
-      borderRadius: BorderRadius.circular(24),
-    );
-    return Semantics(
-      selected: active,
-      button: true,
-      child: Material(
-        color: active ? SeatMapColors.lavender : SeatMapColors.panel,
-        shape: shape,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                color: active ? const Color(0xFF16182B) : null,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LegendItem extends StatelessWidget {
-  const _LegendItem(this.label, this.color, {this.outline});
-
-  final String label;
-  final Color color;
-  final Color? outline;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(
-        width: 10,
-        height: 10,
-        decoration: BoxDecoration(
-          color: color,
-          border: outline == null
-              ? null
-              : Border.all(color: outline!, width: 1.5),
-          borderRadius: BorderRadius.circular(3),
-        ),
-      ),
-      const SizedBox(width: 4),
-      Text(
-        label,
-        style: const TextStyle(
-          fontSize: 11,
-          color: SeatMapColors.secondaryText,
-        ),
-      ),
-    ],
+    ),
   );
+
+  Widget _landscape(BoxConstraints constraints) {
+    final compact = constraints.maxHeight < 500;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1100),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            compact ? 2 : 14,
+            16,
+            compact ? 6 : 15,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ArenaHeader(wide: true, onShowTickets: _showTickets),
+              SizedBox(height: compact ? 4 : 14),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _filters(),
+                          const SizedBox(height: 6),
+                          Expanded(
+                            child: _arenaFrame(map: Expanded(child: _map())),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: compact ? 258 : 295,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: ArenaTicketPanel(
+                              selection: _selection,
+                              onLocate: _locate,
+                              compact: compact,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          _summary(),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

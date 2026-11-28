@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show TextButton, Tooltip;
 import 'package:stellia/app.dart';
+import 'package:stellia/design/stellia_style.dart';
 import 'package:stellia/features/booking/booking.dart';
 import 'package:stellia/features/booking/booking_repository.dart';
 import 'package:stellia/features/seating/data/mock_venue.dart';
@@ -10,6 +11,7 @@ import 'package:stellia/features/seating/data/venue.dart';
 import 'package:stellia/features/seating/map/interactive_seat_map.dart';
 import 'package:stellia/features/seating/map/seat_info_bubble.dart';
 import 'package:stellia/features/seating/map/seat_map_painter.dart';
+import 'package:stellia/features/seating/ticket_sheet.dart';
 
 void main() {
   final map = find.byWidgetPredicate(
@@ -264,7 +266,10 @@ void main() {
     const available = 'STANDARD-D-E05';
     final visible = Offset.zero & tester.view.physicalSize;
     final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
-    scroll.position.jumpTo(seatPoint(tester, available).dy - 470);
+    final viewportBottom = tester.getTopLeft(find.byType(TicketSummary)).dy;
+    scroll.position.jumpTo(
+      seatPoint(tester, available).dy - viewportBottom + 20,
+    );
     await tester.pump();
     expect(visible.contains(seatPoint(tester, available)), isTrue);
     await tester.tapAt(seatPoint(tester, available));
@@ -405,7 +410,7 @@ void main() {
       expect(painter(tester).locatedId.value, 'STANDING-A-A02');
       expectAnchored(tester, 'STANDING-A-A02');
       expect(find.text('STANDING-A-A02'), findsOneWidget);
-      expect(find.text('ĐỨNG A · Khu đứng'), findsOneWidget);
+      expect(find.text('Orbit A · Khu đứng'), findsOneWidget);
       expect(find.text('990.000 ₫ · Đang chọn'), findsOneWidget);
       expect(painter(tester).selection.selectedIds, ['STANDING-A-A02']);
       expect(painter(tester).filter.value, SeatZone.vip);
@@ -548,8 +553,8 @@ void main() {
         final paint = invocation.positionalArguments[1] as Paint;
         (seatColors[bounds] ??= {}).add(paint.color.toARGB32());
       }
-      final bookedColor = SeatMapColors.booked.toARGB32();
-      final ownedColor = SeatMapColors.owned.toARGB32();
+      final bookedColor = StelliaPalette.booked.toARGB32();
+      final ownedColor = StelliaPalette.owned.toARGB32();
       final ownedBounds = owned.roundedBounds!;
       final mockBounds = mockBooked.roundedBounds!;
       expect(seatColors[ownedBounds], contains(bookedColor));
@@ -603,6 +608,58 @@ void main() {
   );
 
   testWidgets(
+    'Mounts the arena when Android delivers its first window metrics',
+    (tester) async {
+      await launch(tester, size: Size.zero);
+      expect(tester.takeException(), isNull);
+      expect(map, findsNothing);
+
+      tester.view.physicalSize = const Size(392, 840);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(map, findsOneWidget);
+      expect(find.text('200 vị trí'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Rotation keeps the map, filter and picks in the landscape panel',
+    (tester) async {
+      await launch(tester);
+      const id = 'VIP-A-B02';
+      await tester.tapAt(seatPoint(tester, id));
+      await tester.tap(find.text('VIP'));
+      await tester.pumpAndSettle();
+      final renderer = painter(tester);
+
+      tester.view.physicalSize = const Size(844, 390);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(map, findsOneWidget);
+      expect(painter(tester).selection, same(renderer.selection));
+      expect(renderer.filter.value, SeatZone.vip);
+      expect(renderer.selection.selectedIds, [id]);
+      expect(find.byType(ArenaTicketPanel), findsOneWidget);
+      expect(find.text('01 vé đã chọn'), findsOneWidget);
+      final ticket = find.byKey(const ValueKey('panel-$id'));
+      expect(ticket, findsOneWidget);
+      await tester.ensureVisible(ticket);
+      await tester.pumpAndSettle();
+      await tester.tap(ticket);
+      await tester.pump();
+      expect(renderer.locatedId.value, id);
+      expectAnchored(tester, id);
+
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpAndSettle();
+      expect(find.byType(ArenaTicketPanel), findsNothing);
+      expect(renderer.filter.value, SeatZone.vip);
+      expect(renderer.selection.selectedIds, [id]);
+      expect(find.text('60 vị trí VIP'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'Taps toggle available seats, update totals, and ignore unavailable positions',
     (tester) async {
       await launch(tester);
@@ -640,6 +697,7 @@ void main() {
       final camera = painter(tester).camera;
       final viewport = tester.getSize(map);
       final center = tester.getCenter(map);
+      final fittedOrigin = camera.transformFor(viewport).origin;
       final leftStart = seatPoint(tester, 'VIP-A-B05');
       final rightStart = seatPoint(tester, 'VIP-B-B02');
       final left = await tester.startGesture(leftStart, pointer: 1);
@@ -683,7 +741,7 @@ void main() {
       expect(resetOpacity(tester), 0);
       expect(
         camera.transformFor(viewport).origin,
-        offsetMoreOrLessEquals(Offset.zero),
+        offsetMoreOrLessEquals(fittedOrigin),
       );
       await tester.tapAt(seatPoint(tester, 'VIP-A-A01')); // Booked.
       await tester.tapAt(seatPoint(tester, 'VIP-A-B06')); // Locked.
