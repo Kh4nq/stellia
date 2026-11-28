@@ -59,6 +59,12 @@ enum SeatZone {
   final String entrance;
   final String description;
   final List<String> benefits;
+
+  String get entryName => switch (this) {
+    standing => 'Orbit Entry',
+    vip => 'Lunar VIP Entry',
+    standard => 'Star Entry',
+  };
 }
 
 enum SeatAvailability { available, booked, locked }

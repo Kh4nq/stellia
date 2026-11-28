@@ -28,3 +28,12 @@ The originals were resized with preserved aspect ratios and encoded as WebP for 
 | `duong.webp` | Vertical pearl-blue eclipse loop, a single icy chrome open ring with the edges turning into a ribbon and a small luminous sphere at its center | Icy blue, silver pearl, desaturated ultraviolet |
 | `congb.webp` | Suspended faceted pearlescent quartz prism, triangular crystals and restrained angular reflected light | Tender blush, amethyst, deep aubergine |
 | `captain.webp` | Silvery crescent blade wrapped in one luminous folded ribbon, an elegant flowing comet sculpture | Mist lavender, muted floral rose, indigo black |
+
+## Replacing artist images later
+
+1. Export each authorized portrait as a 2:3 WebP, about 720 × 1080 pixels, with the face near the upper center. Check the crop at both thumbnail and full-gallery sizes.
+2. Put the file directly in `assets/event/`, for example `assets/event/quang-portrait.webp`. In `lib/features/event/stellia_event.dart`, set `portraitAsset: 'assets/event/quang-portrait.webp'` on `LineupArtist.quangHung`. Use the same optional field on `duongDomic`, `congb` or `captainBoy` for their portraits.
+3. Keep each existing `artworkAsset` path and illustration. The shared image widget uses that illustration during loading or when the portrait cannot be read. Files directly in `assets/event/` are already covered by `pubspec.yaml`. A new directory needs its own asset entry.
+4. Fully restart the app. Check the portrait in Home, tap it to open that artist in Lineup, and inspect the full crop, adjacent slide, and Hero transition. Flip the device or resize the browser to confirm both views still use the same image. Update this file with the authorized source and usage rights.
+
+Phase 5C uses the original `duong.webp` ring for Moonlight Glass, `among-the-stars.webp` for Celestial Platinum, and a silver-blue rendering of `congb.webp` for Stardust Silver. Portrait changes do not affect these ticket artworks.

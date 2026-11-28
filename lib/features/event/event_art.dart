@@ -208,7 +208,7 @@ class _EventArtworkState extends State<EventArtwork> {
                           Color(0x000B0D19),
                           StelliaPalette.midnight,
                         ],
-                        stops: [0, .70, 1],
+                        stops: [0, .59, 1],
                       ),
                     ),
                   ),
@@ -256,13 +256,15 @@ class ArtistArtwork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final file = switch (artist) {
-      LineupArtist.quangHung => 'quang',
-      LineupArtist.duongDomic => 'duong',
-      LineupArtist.congb => 'congb',
-      LineupArtist.captainBoy => 'captain',
-    };
     final fallback = _FallbackArt(accent(artist));
+    final artwork = Image.asset(
+      artist.artworkAsset,
+      fit: BoxFit.cover,
+      excludeFromSemantics: true,
+      frameBuilder: (_, child, frame, synchronous) =>
+          frame != null || synchronous ? child : fallback,
+      errorBuilder: (_, _, _) => fallback,
+    );
     return Hero(
       tag: 'artist-${artist.name}',
       child: ClipRRect(
@@ -270,14 +272,18 @@ class ArtistArtwork extends StatelessWidget {
           top: Radius.circular(80),
           bottom: Radius.circular(9),
         ),
-        child: Image.asset(
-          'assets/event/$file.webp',
-          fit: BoxFit.cover,
-          excludeFromSemantics: true,
-          frameBuilder: (_, child, frame, synchronous) =>
-              frame != null || synchronous ? child : fallback,
-          errorBuilder: (_, _, _) => fallback,
-        ),
+        child: switch (artist.portraitAsset) {
+          final String portrait => Image.asset(
+            portrait,
+            fit: BoxFit.cover,
+            alignment: Alignment.topCenter,
+            excludeFromSemantics: true,
+            frameBuilder: (_, child, frame, synchronous) =>
+                frame != null || synchronous ? child : artwork,
+            errorBuilder: (_, _, _) => artwork,
+          ),
+          null => artwork,
+        },
       ),
     );
   }

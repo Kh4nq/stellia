@@ -102,7 +102,7 @@ class ArenaArt {
     for (final x in [52.0, 308.0]) {
       _caption(
         canvas,
-        'ORBIT ENTRY',
+        SeatZone.standing.entryName.toUpperCase(),
         Offset(x, 56),
         StelliaPalette.moonlight,
         6.1,
@@ -120,7 +120,7 @@ class ArenaArt {
     _guide(canvas, lunar, StelliaPalette.pink);
     _caption(
       canvas,
-      'LUNAR VIP ENTRY',
+      SeatZone.vip.entryName.toUpperCase(),
       const Offset(180, 407),
       StelliaPalette.pink,
       6.8,
@@ -144,7 +144,7 @@ class ArenaArt {
     for (final x in [53.0, 307.0]) {
       _caption(
         canvas,
-        'STAR ENTRY',
+        SeatZone.standard.entryName.toUpperCase(),
         Offset(x, 391),
         StelliaPalette.silverBlue,
         6.2,

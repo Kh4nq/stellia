@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../design/celestial_action.dart';
 import '../../design/stellia_style.dart';
 import 'event_art.dart';
 import 'stellia_event.dart';
@@ -74,7 +75,7 @@ class EventBookButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     height: 51,
-    child: StelliaAction(
+    child: CelestialAction(
       label: 'Đặt vé ngay',
       icon: Icons.arrow_forward_rounded,
       onPressed: onPressed,

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/stellia_style.dart';
+import '../booking/booking.dart';
 import '../booking/booking_screen.dart';
 import '../event/stellia_event.dart';
 import 'admission_editor.dart';
@@ -13,6 +14,12 @@ import 'data/venue.dart';
 import 'map/interactive_seat_map.dart';
 import 'seat_selection_controller.dart';
 import 'ticket_sheet.dart';
+
+class ArenaExit {
+  const ArenaExit.wallet() : booking = null;
+  const ArenaExit.booked(Booking this.booking);
+  final Booking? booking;
+}
 
 class SeatMapScreen extends StatefulWidget {
   const SeatMapScreen({
@@ -79,16 +86,10 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
     if (mounted && map.mounted) map.locate(seatId);
   }
 
-  Future<void> _showTickets() async {
+  void _showTickets() {
     if (!_selection.ready) return;
     _mapKey.currentState?.dismissInformation();
-    final route = MaterialPageRoute<String>(
-      builder: (context) => MyTicketsScreen(selection: _selection),
-    );
-    final seatId = await Navigator.of(context).push(route);
-    if (seatId == null) return;
-    await route.completed;
-    if (mounted) await _locate(seatId);
+    Navigator.pop(context, const ArenaExit.wallet());
   }
 
   Future<void> _editAdmission(AdmissionZone zone) async {
@@ -116,8 +117,7 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
       if (action.checkout) {
         final booking = await showBookingConfirmation(context, _selection);
         if (!mounted || booking == null) return;
-        final showHistory = await showBookingSuccess(context, booking);
-        if (mounted && showHistory == true) await _showTickets();
+        Navigator.pop(context, ArenaExit.booked(booking));
       }
     } finally {
       _sheetOpen = false;

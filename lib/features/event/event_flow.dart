@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../booking/booking.dart';
 import '../booking/booking_repository.dart';
-import '../booking/booking_screen.dart';
+import '../booking/ticket_viewer.dart';
+import '../booking/ticket_wallet.dart';
 import '../seating/data/mock_venue.dart';
 import '../seating/data/venue.dart';
 import '../seating/seat_map_screen.dart';
@@ -35,6 +37,7 @@ class _EventFlowState extends State<EventFlow>
   );
   bool _started = false;
   bool _arenaOpen = false;
+  PageRoute<void>? _walletRoute;
 
   @override
   void initState() {
@@ -73,7 +76,7 @@ class _EventFlowState extends State<EventFlow>
     if (_arenaOpen || !mounted) return;
     _arenaOpen = true;
     if (category != null) _filter.value = category;
-    final route = _route<void>(
+    final route = _route<ArenaExit>(
       '/arena',
       (_) => SeatMapScreen(
         selection: _selection,
@@ -82,11 +85,18 @@ class _EventFlowState extends State<EventFlow>
         showBack: true,
       ),
     );
+    ArenaExit? result;
     try {
-      await Navigator.of(context).push(route);
+      result = await Navigator.of(context).push(route);
       await route.completed;
     } finally {
       _arenaOpen = false;
+    }
+    if (!mounted || result == null) return;
+    if (result.booking case final Booking booking) {
+      _openSuccess(booking);
+    } else {
+      await _openTickets();
     }
   }
 
@@ -101,13 +111,52 @@ class _EventFlowState extends State<EventFlow>
   );
 
   Future<void> _openTickets() async {
-    final route = _route<String>(
+    final navigator = Navigator.of(context);
+    if (_walletRoute case final PageRoute<void> wallet when wallet.isActive) {
+      navigator.popUntil((route) => identical(route, wallet));
+      return;
+    }
+    final route = _route<void>(
       '/tickets',
-      (_) => MyTicketsScreen(selection: _selection),
+      (_) => MyTicketsScreen(
+        selection: _selection,
+        onBook: _openArena,
+        onOpen: _openCollection,
+      ),
     );
-    final target = await Navigator.of(context).push(route);
-    await route.completed;
-    if (target != null && mounted) await _openArena(locate: target);
+    _walletRoute = route;
+    try {
+      await navigator.push(route);
+      await route.completed;
+    } finally {
+      if (identical(_walletRoute, route)) _walletRoute = null;
+    }
+  }
+
+  void _openCollection(Booking booking) => Navigator.of(context).push(
+    _route<void>(
+      '/pass',
+      (_) => TicketViewer(
+        booking: booking,
+        sectionOf: _selection.sectionOf,
+        onLocate: (target) => _openArena(locate: target),
+      ),
+    ),
+  );
+
+  void _openSuccess(Booking booking) {
+    final navigator = Navigator.of(context);
+    navigator.pushAndRemoveUntil(
+      _route<void>(
+        '/success',
+        (_) => BookingSuccessScreen(
+          booking: booking,
+          onOpen: () => _openCollection(booking),
+          onHome: () => navigator.popUntil((route) => route.isFirst),
+        ),
+      ),
+      (route) => route.isFirst,
+    );
   }
 
   @override

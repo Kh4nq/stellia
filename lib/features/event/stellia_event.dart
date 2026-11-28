@@ -4,18 +4,25 @@ import '../seating/data/mock_venue.dart';
 import '../seating/data/venue.dart';
 
 enum LineupArtist {
-  quangHung('Quang Hùng MasterD'),
-  duongDomic('Dương Domic'),
-  congb('CONGB'),
-  captainBoy('Captain Boy');
+  quangHung(
+    'Quang Hùng MasterD',
+    'assets/event/quang.webp',
+    portraitAsset: null,
+  ),
+  duongDomic('Dương Domic', 'assets/event/duong.webp'),
+  congb('CONGB', 'assets/event/congb.webp'),
+  captainBoy('Captain Boy', 'assets/event/captain.webp');
 
-  const LineupArtist(this.displayName);
+  const LineupArtist(this.displayName, this.artworkAsset, {this.portraitAsset});
 
   final String displayName;
+  final String artworkAsset;
+  final String? portraitAsset;
 }
 
 abstract final class StelliaEvent {
   static const brand = 'STELLIA';
+  static const id = 'stellia-20261219';
   static const titleLead = 'Hẹn giữa những';
   static const titleEnd = 'vì sao';
   static const name = '$titleLead $titleEnd';

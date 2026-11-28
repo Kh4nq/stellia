@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/stellia_style.dart';
+import '../../design/ticket_material.dart';
 import '../booking/ticket_format.dart';
 import '../seating/data/venue.dart';
 import 'event_art.dart';
@@ -94,7 +95,7 @@ class _EventHomeState extends State<EventHome> {
                           math.max(
                             204.0,
                             math.min(
-                              viewport.maxWidth * .76,
+                              viewport.maxWidth * .81,
                               viewport.maxHeight * .385,
                             ),
                           ),
@@ -225,15 +226,6 @@ class _Introduction extends StatelessWidget {
             from: .62,
             to: 1,
             child: EventBookButton(onPressed: onBook),
-          ),
-          const SizedBox(height: 9),
-          Text(
-            'Vé từ ${formatPrice(StelliaEvent.startingPrice)}',
-            textAlign: wide ? TextAlign.left : TextAlign.center,
-            style: const TextStyle(
-              fontSize: 11,
-              color: StelliaPalette.secondaryText,
-            ),
           ),
         ],
       );
@@ -432,79 +424,103 @@ class _CategoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (hue, icon) = switch (zone) {
-      SeatZone.standing => (
-        StelliaPalette.moonlight,
-        Icons.motion_photos_on_outlined,
-      ),
-      SeatZone.vip => (StelliaPalette.lavender, Icons.diamond_outlined),
-      SeatZone.standard => (
-        StelliaPalette.silverBlue,
-        Icons.star_border_rounded,
-      ),
-    };
-    return StelliaSurface(
-      radius: 13,
-      gradient: LinearGradient(
-        colors: [
-          Color.alphaBlend(hue.withValues(alpha: .1), StelliaPalette.panel),
-          StelliaPalette.midnight,
+    final material = TicketMaterial.forZone(zone);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: material.accent.withValues(alpha: .44)),
+        gradient: material.surface,
+        boxShadow: [
+          BoxShadow(
+            color: material.metal.withValues(alpha: .22),
+            blurRadius: 13,
+            offset: const Offset(0, 4),
+          ),
         ],
       ),
-      child: TextButton(
-        key: ValueKey('explore-${zone.name}'),
-        onPressed: onTap,
-        style: TextButton.styleFrom(
-          foregroundColor: StelliaPalette.text,
-          padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(13),
-          ),
-        ),
-        child: Row(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Stack(
           children: [
-            Icon(icon, color: hue, size: 21),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 7,
-                    runSpacing: 4,
-                    alignment: WrapAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        '${zone.nameOnMap} · ${zone.label}',
-                        style: TextStyle(
-                          color: hue,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12,
-                        ),
-                      ),
-                      Text(
-                        formatPrice(zone.price),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+            Positioned(
+              top: 0,
+              bottom: 0,
+              right: 0,
+              width: 128,
+              child: TicketArtwork(material: material),
+            ),
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Color(0xF40E1324),
+                      Color(0xD20E1324),
+                      Color(0x100E1324),
                     ],
+                    stops: [0, .55, 1],
                   ),
-                  const SizedBox(height: 5),
-                  Text(
-                    zone.description,
-                    style: const TextStyle(
-                      color: StelliaPalette.secondaryText,
-                      fontSize: 11,
-                      height: 1.5,
+                ),
+              ),
+            ),
+            TextButton(
+              key: ValueKey('explore-${zone.name}'),
+              onPressed: onTap,
+              style: TextButton.styleFrom(
+                foregroundColor: StelliaPalette.text,
+                padding: const EdgeInsets.fromLTRB(16, 13, 11, 13),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          material.finish.toUpperCase(),
+                          style: StelliaType.caption.copyWith(
+                            color: material.accent,
+                            fontSize: 8,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${zone.nameOnMap} · ${zone.label}',
+                          style: StelliaType.title(26),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          formatPrice(zone.price),
+                          style: TextStyle(
+                            color: material.accent,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          zone.description,
+                          style: const TextStyle(
+                            color: StelliaPalette.secondaryText,
+                            fontSize: 10.5,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
                     ),
+                  ),
+                  const SizedBox(width: 12),
+                  Icon(
+                    Icons.arrow_outward_rounded,
+                    color: material.accent,
+                    size: 18,
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 10),
-            Icon(Icons.chevron_right_rounded, color: hue, size: 18),
           ],
         ),
       ),

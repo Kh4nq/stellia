@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/stellia_style.dart';
+import '../event/event_art.dart' show StelliaStar;
 import '../event/stellia_event.dart';
 import 'data/venue.dart';
 
@@ -21,7 +22,7 @@ class ArenaHeader extends StatelessWidget {
     const wordmark = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.auto_awesome_rounded, size: 18, color: StelliaPalette.pink),
+        StelliaStar(size: 18),
         SizedBox(width: 8),
         Text(
           StelliaEvent.brand,

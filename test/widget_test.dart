@@ -134,6 +134,32 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> enterArena(WidgetTester tester) async {
+    final book = find.text('Đặt vé ngay');
+    await tester.ensureVisible(book);
+    await tester.tap(book);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> launchAppArena(
+    WidgetTester tester, {
+    BookingRepository? repository,
+  }) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      StelliaApp(
+        bookingRepository:
+            repository ??
+            BookingRepository(read: () async => null, write: (_) async {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await enterArena(tester);
+  }
+
   testWidgets(
     'Reset is hidden at fit, and the Canvas receives wheel input beneath it',
     (tester) async {
@@ -528,7 +554,7 @@ void main() {
   testWidgets(
     'Locator stays within the map, replaces its target and dismisses on interaction or navigation',
     (tester) async {
-      await launch(tester);
+      await launchAppArena(tester);
       final state = tester.state<InteractiveSeatMapState>(
         find.byType(InteractiveSeatMap),
       );
@@ -578,8 +604,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Bạn chưa có vé nào'), findsOneWidget);
       expect(renderer.locatedId.value, isNull);
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
+      await enterArena(tester);
       expect(find.text('VIP-A-B02'), findsNothing);
     },
   );
@@ -592,12 +619,13 @@ void main() {
         read: () async => stored,
         write: (payload) async => stored = payload,
       );
-      await launch(tester, repository: repository);
+      await launchAppArena(tester, repository: repository);
       await tester.tap(history);
       await tester.pumpAndSettle();
       expect(find.text('Bạn chưa có vé nào'), findsOneWidget);
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
+      await enterArena(tester);
       await tester.tapAt(seatPoint(tester, 'VIP-A-B02'));
       await tester.pumpAndSettle();
       await chooseOrbit(tester, quantity: 3);
@@ -607,27 +635,32 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Tiếp tục đặt vé'));
         await tester.pumpAndSettle();
-        expect(find.text('Xác nhận đặt vé'), findsOneWidget);
+        expect(find.byKey(const ValueKey('confirm-booking')), findsOneWidget);
         expect(find.text('Tổng cộng 4.370.000 ₫'), findsOneWidget);
       }
 
       await openConfirmation();
-      await tester.tap(find.text('Hủy'));
+      await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
       expect(find.text('04 vé đã chọn'), findsOneWidget);
       expect(stored, isNull);
       await openConfirmation();
-      await tester.tap(find.text('Xác nhận'));
+      await tester.tap(find.byKey(const ValueKey('confirm-booking')));
       await tester.pumpAndSettle();
       expect(find.text('Đặt vé thành công'), findsOneWidget);
       expect(stored, isNotNull);
-      await tester.tap(find.text('Đóng'));
+      await tester.tap(find.text('Mở vé điện tử'));
       await tester.pumpAndSettle();
+      expect(find.text('01 / 04'), findsOneWidget);
+      await tester.tap(find.byTooltip('Quay lại'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Về trang chủ'));
+      await tester.pumpAndSettle();
+      await enterArena(tester);
       expect(find.text('Chưa chọn vé'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
-      await mountArena(tester, repository);
-      await tester.pumpAndSettle();
+      await launchAppArena(tester, repository: repository);
       final renderer = painter(tester);
       final owned = renderer.selection.positionById('VIP-A-B02')!;
       final mockBooked = renderer.selection.positionById('VIP-A-A01')!;
@@ -664,36 +697,48 @@ void main() {
       expect(find.text('1.400.000 ₫ · Đã đặt · Vé của bạn'), findsOneWidget);
       await tester.tap(history);
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Orbit × 3 · Lunar × 1'));
+      await tester.pumpAndSettle();
       expect(find.text('Orbit A'), findsOneWidget);
-      final purchased = find.byKey(const ValueKey('purchased-VIP-A-B02'));
-      expect(purchased, findsOneWidget);
-      await tester.tap(purchased);
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.byTooltip('Vé tiếp theo'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Xem vị trí ghế'));
       for (
         var frame = 0;
-        frame < 20 && renderer.locatedId.value == null;
+        frame < 20 &&
+            (map.evaluate().isEmpty || painter(tester).locatedId.value == null);
         frame++
       ) {
         await tester.pump(const Duration(milliseconds: 50));
       }
       await tester.pump();
-      expect(renderer.locatedId.value, 'VIP-A-B02');
-      expect(renderer.camera.zoom, 1);
-      expect(renderer.selection.selectedIds, isEmpty);
+      final located = painter(tester);
+      expect(located.locatedId.value, 'VIP-A-B02');
+      expect(located.camera.zoom, 1);
+      expect(located.selection.selectedIds, isEmpty);
       expectAnchored(tester, 'VIP-A-B02');
       expect(find.text('1.400.000 ₫ · Đã đặt · Vé của bạn'), findsOneWidget);
       await tester.pumpAndSettle();
-      await tester.tap(history);
+      await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Orbit A'));
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.byTooltip('Vé trước'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Xem khu vực đứng'));
       for (
         var frame = 0;
-        frame < 20 && renderer.locatedId.value != orbit.id;
+        frame < 20 &&
+            (map.evaluate().isEmpty ||
+                painter(tester).locatedId.value != orbit.id);
         frame++
       ) {
         await tester.pump(const Duration(milliseconds: 50));
       }
       await tester.pump();
-      expect(renderer.locatedId.value, orbit.id);
+      expect(painter(tester).locatedId.value, orbit.id);
       expectAnchored(tester, orbit.id);
       expect(find.text('3 vé của bạn'), findsOneWidget);
       await tester.pumpAndSettle();

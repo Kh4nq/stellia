@@ -7,8 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart'
     show CircularProgressIndicator, MaterialApp;
 import 'package:stellia/app.dart';
-import 'package:stellia/features/booking/booking_screen.dart';
 import 'package:stellia/features/booking/booking_repository.dart';
+import 'package:stellia/features/booking/ticket_wallet.dart';
 import 'package:stellia/features/event/event_art.dart';
 import 'package:stellia/features/event/event_home.dart';
 import 'package:stellia/features/event/lineup_screen.dart';
@@ -245,9 +245,20 @@ void main() {
           }),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Orbit B'), findsOneWidget);
+        expect(find.text('Lunar × 1 · Orbit × 1'), findsOneWidget);
+        await activate(
+          tester,
+          find.byKey(const ValueKey('wallet-ST-PREVIOUS')),
+        );
         expect(find.text('VIP-A-B02'), findsOneWidget);
-        await tester.tap(find.text(target == 'ORBIT-B' ? 'Orbit B' : target));
+        if (target == 'ORBIT-B') {
+          await activate(tester, find.byTooltip('Vé tiếp theo'));
+        }
+        await tester.tap(
+          find.text(
+            target == 'ORBIT-B' ? 'Xem khu vực đứng' : 'Xem vị trí ghế',
+          ),
+        );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
         await tester.pump(const Duration(milliseconds: 450));
@@ -261,6 +272,11 @@ void main() {
         );
         expect(renderer(tester).selection.ticketCount, 0);
         await tester.pumpAndSettle();
+        await activate(tester, find.byTooltip('Quay lại'));
+        expect(
+          find.text(target == 'ORBIT-B' ? '02 / 02' : '01 / 02'),
+          findsOneWidget,
+        );
       },
     );
   }
