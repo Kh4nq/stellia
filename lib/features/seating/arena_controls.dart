@@ -9,12 +9,14 @@ class ArenaHeader extends StatelessWidget {
   const ArenaHeader({
     required this.onShowTickets,
     required this.wide,
+    this.compact = false,
     this.onBack,
     super.key,
   });
 
   final VoidCallback onShowTickets;
   final bool wide;
+  final bool compact;
   final VoidCallback? onBack;
 
   @override
@@ -93,8 +95,8 @@ class ArenaHeader extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 3),
-        Text('Chọn vị trí', style: StelliaType.title(45)),
-        const SizedBox(height: 5),
+        Text('Chọn vị trí', style: StelliaType.title(compact ? 36 : 45)),
+        SizedBox(height: compact ? 2 : 5),
         const Text(
           StelliaEvent.name,
           style: TextStyle(fontSize: 12, color: StelliaPalette.secondaryText),
@@ -147,7 +149,9 @@ class _ZoneFilter extends StatelessWidget {
     selected: active,
     button: true,
     child: AnimatedContainer(
-      duration: StelliaSurfaceTokens.transition,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : StelliaSurfaceTokens.transition,
       decoration: BoxDecoration(
         gradient: active
             ? const LinearGradient(
@@ -173,15 +177,16 @@ class _ZoneFilter extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (zone != null) ...[
+                if (zone != null &&
+                    MediaQuery.sizeOf(context).width >= 340 &&
+                    MediaQuery.textScalerOf(context).scale(12) < 17) ...[
                   ZoneGlyph(zone!),
                   const SizedBox(width: 5),
                 ],
                 Flexible(
                   child: Text(
                     zone?.label ?? 'Tất cả',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    maxLines: 2,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 10.5,
@@ -215,36 +220,63 @@ class ZoneGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = zoneColor(zone);
-    return SizedBox(
-      width: 13,
-      height: 11,
-      child: Center(
-        child: Container(
-          width: switch (zone) {
-            SeatZone.standing => 12,
-            SeatZone.vip => 12,
-            SeatZone.standard => 9,
-          },
-          height: zone == SeatZone.vip ? 8.5 : 7,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(
-              zone == SeatZone.vip ? 2.5 : 1.6,
-            ),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                color,
-                color,
-                Color.lerp(color, StelliaPalette.ink, 0.34)!,
-              ],
-              stops: const [0, 0.49, 1],
-            ),
-          ),
-        ),
-      ),
+    return CustomPaint(
+      size: const Size(14, 11),
+      painter: _ZoneMark(zone, color),
     );
   }
+}
+
+class _ZoneMark extends CustomPainter {
+  const _ZoneMark(this.zone, this.color);
+
+  final SeatZone zone;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    switch (zone) {
+      case SeatZone.standing:
+        final floor = Path()
+          ..moveTo(1, 9)
+          ..lineTo(3.5, 2)
+          ..quadraticBezierTo(7, 0, 10.5, 2)
+          ..lineTo(13, 9)
+          ..quadraticBezierTo(7, 10.5, 1, 9)
+          ..close();
+        paint.style = PaintingStyle.stroke;
+        canvas.drawPath(floor, paint);
+      case SeatZone.vip:
+        canvas.drawRRect(
+          RRect.fromLTRBR(1, 2, 13, 10, const Radius.circular(2)),
+          paint,
+        );
+        paint.color = StelliaPalette.ink;
+        canvas.drawRRect(
+          RRect.fromLTRBR(4, 3.1, 10, 7, const Radius.circular(1)),
+          paint,
+        );
+      case SeatZone.standard:
+        final row = Path()
+          ..moveTo(1, 6)
+          ..quadraticBezierTo(7, 10, 13, 6);
+        paint
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3;
+        canvas.drawPath(row, paint);
+        paint
+          ..color = StelliaPalette.ink
+          ..strokeWidth = 0.72;
+        for (final x in [5.0, 9.0]) {
+          canvas.drawLine(Offset(x, 5), Offset(x, 10), paint);
+        }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ZoneMark oldDelegate) =>
+      oldDelegate.zone != zone || oldDelegate.color != color;
 }
 
 class ArenaLegend extends StatelessWidget {
@@ -260,15 +292,10 @@ class ArenaLegend extends StatelessWidget {
         children: [
           _LegendItem('Khu đứng tự do', ZoneGlyph(SeatZone.standing)),
           _LegendItem('Ghế VIP', ZoneGlyph(SeatZone.vip)),
-          _LegendItem('Ghế phổ thông', ZoneGlyph(SeatZone.standard)),
+          _LegendItem('Ghế băng phổ thông', ZoneGlyph(SeatZone.standard)),
         ],
       ),
-      SizedBox(height: 5),
-      Text(
-        'Orbit · Viền hồng khi chọn, số vé hiển thị theo khu.',
-        style: TextStyle(fontSize: 9.5, color: StelliaPalette.secondaryText),
-      ),
-      SizedBox(height: 7),
+      SizedBox(height: 6),
       Wrap(
         spacing: 10,
         runSpacing: 5,

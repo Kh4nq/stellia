@@ -10,6 +10,9 @@ class ArenaArt {
 
   final Venue venue;
 
+  static Offset deckDepth(SeatZone zone) =>
+      zone == SeatZone.vip ? const Offset(2.5, 8) : const Offset(2, 5);
+
   ui.Picture record() {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder, Offset.zero & venue.size);
@@ -91,6 +94,18 @@ class ArenaArt {
     canvas.drawPath(concourse, _stroke(const Color(0xFF101528), 6));
     canvas.drawPath(concourse, _stroke(const Color(0x6F627697), 0.85));
 
+    final aisles = Path()
+      ..moveTo(77, 168)
+      ..quadraticBezierTo(67, 219, 81, 263)
+      ..quadraticBezierTo(83, 281, 102, 289)
+      ..lineTo(167, 298)
+      ..moveTo(283, 168)
+      ..quadraticBezierTo(293, 219, 279, 263)
+      ..quadraticBezierTo(277, 281, 258, 289)
+      ..lineTo(193, 298);
+    canvas.drawPath(aisles, _stroke(const Color(0xFF171C30), 8));
+    canvas.drawPath(aisles, _stroke(const Color(0x7B93AACC), 1.15));
+
     final orbit = Path()
       ..moveTo(36, 66)
       ..lineTo(80, 66)
@@ -153,11 +168,11 @@ class ArenaArt {
     }
     for (final x in [163.0, 197.0]) {
       for (var i = 0; i < 4; i++) {
-        final y = 280.5 + i * 1.9;
+        final y = 279.5 + i * 2.4;
         canvas.drawLine(
           Offset(x - 4, y),
           Offset(x + 4, y),
-          _stroke(const Color(0xAAAF8DCA), 0.6),
+          _stroke(const Color(0xD9D0ACDF), 0.85),
         );
       }
     }
@@ -166,7 +181,7 @@ class ArenaArt {
   void _deck(Canvas canvas, VenueDeck deck) {
     final vip = deck.zone == SeatZone.vip;
     final shape = deck.surface;
-    final depth = vip ? const Offset(4, 9) : const Offset(3, 6);
+    final depth = deckDepth(deck.zone);
     final accent = vip ? StelliaPalette.lavender : StelliaPalette.silverBlue;
     final face = Path()
       ..addPolygon([
@@ -208,7 +223,23 @@ class ArenaArt {
               ? const Color(0x15E7DBF5)
               : const Color(0x22101526),
       );
-      canvas.drawPath(tier, _stroke(accent.withAlpha(vip ? 69 : 80), 0.48));
+      canvas.drawPath(tier, _stroke(accent.withAlpha(vip ? 58 : 55), 0.48));
+    }
+    final benchSupport = Paint()..color = const Color(0xFF182239);
+    final benchRim = _stroke(const Color(0xFF607B9D), 0.52);
+    final benchLip = _ramp(shape.getBounds(), const [
+      Color(0xFF6D85A5),
+      Color(0xFF536C8E),
+      Color(0xFF435977),
+    ]);
+    final stairFace = Paint()..color = const Color(0xC81B253E);
+    final stairEdge = _stroke(const Color(0x93778CAE), 0.6);
+    for (final row in deck.benches) {
+      canvas.drawPath(row.riser, stairFace);
+      canvas.drawPath(row.riser, stairEdge);
+      canvas.drawPath(row.spine, benchSupport);
+      canvas.drawPath(row.spine, benchRim);
+      canvas.drawPath(row.frontLip, benchLip);
     }
     canvas.drawPath(shape, _stroke(accent.withAlpha(vip ? 177 : 141), 0.75));
     final lip = Path()..addPolygon(deck.frontEdge, false);

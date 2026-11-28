@@ -19,18 +19,21 @@ class SeatMapPainter extends CustomPainter {
     this.filter,
     this.inspection,
     this.locatedId,
-    this.pulse,
-  ) : venue = selection.venue,
-      super(
-        repaint: Listenable.merge([
-          camera,
-          selection,
-          filter,
-          inspection,
-          locatedId,
-          pulse,
-        ]),
-      );
+    this.pulse, {
+    this.spotlight,
+    this.emphasis,
+  }) : venue = selection.venue,
+       super(
+         repaint: Listenable.merge([
+           camera,
+           selection,
+           filter,
+           inspection,
+           locatedId,
+           pulse,
+           spotlight,
+         ]),
+       );
 
   final SeatMapCamera camera;
   final SeatSelectionController selection;
@@ -38,12 +41,16 @@ class SeatMapPainter extends CustomPainter {
   final SeatMapInspection inspection;
   final ValueListenable<String?> locatedId;
   final Animation<double> pulse;
+  final Animation<double>? spotlight;
+  final double Function(SeatZone)? emphasis;
   final Venue venue;
   Picture? _scene;
   late final _marks = [for (final seat in venue.positions) _SeatMark(seat)];
   late final _floors = [for (final zone in venue.admissions) _FloorLabel(zone)];
+  late final _decks = [for (final deck in venue.decks) _DeckLighting(deck)];
   final _fill = Paint();
   final _detail = Paint();
+  final _benchTrim = _outline(StelliaPalette.silverBlue, 0.42);
   final _zoneOutline = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1.15;
@@ -51,7 +58,6 @@ class SeatMapPainter extends CustomPainter {
   final _selectedOutline = _outline(const Color(0xDDF5C5DF), 0.75);
   final _halo = _outline(const Color(0x52F7A8CE), 2.5);
   final _ownedOutline = _outline(StelliaPalette.owned, 1.38);
-  final _dimOwnedOutline = _outline(const Color(0xA7E6AC9D), 1.38);
   final _locatedOutline = _outline(StelliaPalette.pink, 1.38);
   final _locateHalo = _outline(const Color(0x68F3BFD7), 0.9);
   final _glyph = _outline(const Color(0xFF252137), 1.0)
@@ -66,10 +72,28 @@ class SeatMapPainter extends CustomPainter {
     ..lineTo(1.4, 1.4)
     ..moveTo(1.4, -1.4)
     ..lineTo(-1.4, 1.4);
-  final _dimFloor = Paint()..color = const Color(0x8A101729);
-  final _activeFloor = Paint()..color = const Color(0x169DC9F5);
+  final _shade = Paint();
   final _selectedFloor = Paint()..color = const Color(0x38C996BD);
-  final _chairRiser = Paint()..color = const Color(0xAD101325);
+  final _chairRiser = Paint()..color = const Color(0xD50C1020);
+
+  double _lightFor(SeatZone zone) =>
+      emphasis?.call(zone) ??
+      (filter.value == null || filter.value == zone ? 1 : 0);
+
+  void _lightSurface(Canvas canvas, Path path, double light, Color tint) {
+    final shade = ((1 - light) * 203).round();
+    if (shade > 0) {
+      _shade.color = const Color(0xFF111628).withAlpha(shade);
+      canvas.drawPath(path, _shade);
+    }
+    final glow = (light * 16).round();
+    if (glow > 0) {
+      _shade.color = tint.withAlpha(glow);
+      canvas.drawPath(path, _shade);
+      _zoneOutline.color = tint.withAlpha((light * 188).round());
+      canvas.drawPath(path, _zoneOutline);
+    }
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -85,46 +109,54 @@ class SeatMapPainter extends CustomPainter {
     canvas.scale(transform.scale);
     canvas.drawPicture(_scene ??= ArenaArt(venue).record());
 
-    final active = filter.value;
-    if (active != null && active != SeatZone.standing) {
-      _zoneOutline.color = active == SeatZone.vip
-          ? const Color(0xE2C2B0F4)
-          : const Color(0xEAADC8EB);
-      for (final deck in venue.decks) {
-        if (deck.zone == active) canvas.drawPath(deck.surface, _zoneOutline);
+    final orbitLight = _lightFor(SeatZone.standing);
+    final vipLight = _lightFor(SeatZone.vip);
+    final starLight = _lightFor(SeatZone.standard);
+    final spotlightStrength =
+        1 - math.min(orbitLight, math.min(vipLight, starLight));
+    if (spotlightStrength > 0) {
+      for (final deck in _decks) {
+        if (!visible.overlaps(deck.bounds)) continue;
+        final vip = deck.zone == SeatZone.vip;
+        final light = vip ? vipLight : starLight;
+        _lightSurface(
+          canvas,
+          deck.volume,
+          light,
+          vip ? StelliaPalette.lavender : StelliaPalette.silverBlue,
+        );
       }
     }
+    final activeCategory = filter.value;
     final target = locatedId.value;
     final hovered = inspection.hovered;
     final wave = (math.sin(pulse.value * math.pi * 6) + 1) / 2;
-    final details = transform.scale >= 1.65;
+    final detail = ((transform.scale - 1.15) / 0.95).clamp(0.0, 1.0);
     for (final item in _floors) {
       final zone = item.zone;
       if (!visible.overlaps(zone.bounds)) continue;
       final located = target == zone.id;
       final chosen = selection.quantityFor(zone);
       final owned = selection.ownedQuantity(zone);
-      final dim =
-          active != null &&
-          active != SeatZone.standing &&
-          chosen == 0 &&
-          !located;
-      final fill = dim || zone.locked
-          ? _dimFloor
-          : chosen > 0
-          ? _selectedFloor
-          : active == SeatZone.standing
-          ? _activeFloor
-          : null;
-      if (fill != null) canvas.drawPath(zone.floor, fill);
+      final floorLight = located || chosen > 0 ? 1.0 : orbitLight;
+      if (spotlightStrength > 0 || zone.locked) {
+        _lightSurface(
+          canvas,
+          zone.floor,
+          zone.locked ? 0 : floorLight,
+          StelliaPalette.moonlight,
+        );
+      }
+      if (chosen > 0) canvas.drawPath(zone.floor, _selectedFloor);
       if (owned > 0) {
-        canvas.drawPath(zone.floor, dim ? _dimOwnedOutline : _ownedOutline);
+        canvas.drawPath(zone.floor, _ownedOutline);
       }
       if (chosen > 0) {
         canvas.drawPath(zone.floor, _halo);
         canvas.drawPath(zone.floor, _selectedOutline);
-      } else if (!dim &&
-          (active == SeatZone.standing || identical(hovered, zone))) {
+      } else if (identical(hovered, zone) &&
+          (activeCategory == null || activeCategory == zone.zone) &&
+          selection.canEdit(zone)) {
         canvas.drawPath(zone.floor, _hoverOutline);
       }
       if (located) {
@@ -137,58 +169,84 @@ class SeatMapPainter extends CustomPainter {
         selection.ready ? selection.remaining(zone) : null,
         chosen,
         owned,
+        muted: floorLight < 0.5 && owned == 0,
       );
     }
 
-    Offset? locatedSeat;
+    _SeatMark? locatedSeat;
     for (final mark in _marks) {
       final seat = mark.seat;
       final located = target == seat.id;
       if (!located && !visible.overlaps(mark.paintBounds)) continue;
       final owned = selection.isPurchased(seat.id);
       final selected = !owned && selection.selectedIds.contains(seat.id);
-      final dim =
-          active != null && active != seat.zone && !selected && !located;
+      final vip = seat.zone == SeatZone.vip;
+      final light = selected || located || owned
+          ? 1.0
+          : (vip ? vipLight : starLight);
+      final alpha = (56 + 199 * light).round();
       final available =
           !owned && seat.availability == SeatAvailability.available;
       if (selected) canvas.drawPath(mark.outline, _halo);
-      if (!dim && (details || seat.zone == SeatZone.vip)) {
+      if (vip) {
         canvas.drawPath(mark.riser, _chairRiser);
       }
-      _fill.color = selected
+      final color = selected
           ? StelliaPalette.pink
           : owned
-          ? (dim ? _dimBooked : StelliaPalette.booked)
-          : dim
-          ? mark.dimColor
+          ? StelliaPalette.booked
           : mark.color;
+      _fill.color = _lit(color, alpha);
       canvas.drawPath(mark.top, _fill);
-      if (available && !selected && !dim) {
-        _detail.color = mark.cushionColor;
-        canvas.drawPath(mark.cushion, _detail);
-        _detail.color = mark.backColor;
-        canvas.drawPath(mark.backrest, _detail);
-        if (details && mark.arms != null) canvas.drawPath(mark.arms!, _detail);
+      if (mark.chair case final chair?) {
+        _detail.color =
+            (available && !selected ? _vipCushion : mark.shadowColor).withAlpha(
+              alpha,
+            );
+        canvas.drawPath(chair.cushion, _detail);
+        _detail.color =
+            (selected
+                    ? _selectedTrim
+                    : owned
+                    ? _bookedTrim
+                    : mark.trimColor)
+                .withAlpha(alpha);
+        canvas.drawPath(chair.frame, _detail);
+        _detail.color = _detail.color.withAlpha((alpha * detail).round());
+        if (detail > 0) canvas.drawPath(chair.bevel, _detail);
+      } else {
+        _benchTrim.color =
+            (selected
+                    ? _selectedTrim
+                    : owned
+                    ? _bookedTrim
+                    : mark.trimColor)
+                .withAlpha((alpha * (0.37 + 0.4 * detail)).round());
+        canvas.drawPath(mark.top, _benchTrim);
       }
       if (owned) {
-        canvas.drawPath(mark.outline, dim ? _dimOwnedOutline : _ownedOutline);
+        canvas.drawPath(mark.outline, _ownedOutline);
       } else if (selected) {
         canvas.drawPath(mark.outline, _selectedOutline);
       }
       if (selected || seat.availability == SeatAvailability.locked) {
+        _glyph.color = const Color(0xFF252137).withAlpha(alpha);
         canvas.save();
         canvas.translate(seat.anchor.dx, seat.anchor.dy);
         canvas.drawPath(selected ? _check : _lock, _glyph);
         canvas.restore();
       }
-      if (identical(hovered, seat) && !dim && selection.canSelect(seat)) {
+      if (identical(hovered, seat) &&
+          (activeCategory == null || activeCategory == seat.zone) &&
+          selection.canSelect(seat)) {
         canvas.drawPath(mark.outline, _hoverOutline);
       }
-      if (located) locatedSeat = seat.anchor;
+      if (located) locatedSeat = mark;
     }
     if (locatedSeat != null) {
-      canvas.drawCircle(locatedSeat, 8 + wave * 2.5, _locatedOutline);
-      canvas.drawCircle(locatedSeat, 11 + wave * 3.5, _locateHalo);
+      _locateHalo.strokeWidth = 2.3 + wave * 4.8;
+      canvas.drawPath(locatedSeat.outline, _locateHalo);
+      canvas.drawPath(locatedSeat.outline, _locatedOutline);
     }
     canvas.restore();
   }
@@ -200,6 +258,7 @@ class SeatMapPainter extends CustomPainter {
       oldDelegate.filter != filter ||
       oldDelegate.inspection != inspection ||
       oldDelegate.locatedId != locatedId ||
+      oldDelegate.spotlight != spotlight ||
       oldDelegate.pulse != pulse;
 
   void dispose() {
@@ -209,7 +268,9 @@ class SeatMapPainter extends CustomPainter {
     }
   }
 
-  static const _dimBooked = Color(0x72505771);
+  static const _vipCushion = Color(0xFF9276BB);
+  static const _selectedTrim = Color(0xFFFFD6E8);
+  static const _bookedTrim = Color(0xFF777E97);
 }
 
 class _FloorLabel {
@@ -220,10 +281,16 @@ class _FloorLabel {
     textDirection: TextDirection.ltr,
     textAlign: TextAlign.center,
   );
-  (int?, int, int)? _value;
+  (int?, int, int, bool)? _value;
 
-  void paint(Canvas canvas, int? remaining, int pending, int owned) {
-    final value = (remaining, pending, owned);
+  void paint(
+    Canvas canvas,
+    int? remaining,
+    int pending,
+    int owned, {
+    required bool muted,
+  }) {
+    final value = (remaining, pending, owned, muted);
     if (_value != value) {
       _value = value;
       final state = zone.locked
@@ -234,9 +301,9 @@ class _FloorLabel {
           ? (pending > 0 ? 'ĐÃ CHỌN HẾT' : 'HẾT VÉ')
           : '$remaining / ${zone.capacity} vé còn';
       _text.text = TextSpan(
-        style: const TextStyle(
+        style: TextStyle(
           fontFamily: StelliaType.sans,
-          color: StelliaPalette.moonlight,
+          color: muted ? const Color(0xFF8393AC) : StelliaPalette.moonlight,
           fontSize: 7.1,
           height: 1.62,
           fontWeight: FontWeight.w600,
@@ -244,10 +311,10 @@ class _FloorLabel {
         children: [
           TextSpan(
             text: '${zone.section.toUpperCase()}\n',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
               letterSpacing: 1.25,
-              color: StelliaPalette.text,
+              color: muted ? const Color(0xFF9BACBF) : StelliaPalette.text,
             ),
           ),
           const TextSpan(
@@ -278,6 +345,27 @@ class _FloorLabel {
 class _SeatMark {
   _SeatMark(this.seat) {
     final vip = seat.zone == SeatZone.vip;
+    top = seat.footprint;
+    paintBounds = seat.bounds.inflate(5);
+    color = switch (seat.availability) {
+      SeatAvailability.locked => StelliaPalette.locked,
+      SeatAvailability.booked => StelliaPalette.booked,
+      SeatAvailability.available =>
+        vip ? StelliaPalette.lavender : StelliaPalette.silverBlue,
+    };
+    shadowColor = seat.availability == SeatAvailability.locked
+        ? const Color(0xFF333245)
+        : const Color(0xFF45405A);
+    trimColor = switch (seat.availability) {
+      SeatAvailability.locked => const Color(0xFF666175),
+      SeatAvailability.booked => const Color(0xFF777E97),
+      SeatAvailability.available =>
+        vip ? const Color(0xFFE7D6FC) : const Color(0xFFD1E3F8),
+    };
+    if (!vip) {
+      outline = top;
+      return;
+    }
     final shape = seat.localShape;
     final r = shape.outerRect;
     final cos = math.cos(seat.angle);
@@ -303,65 +391,92 @@ class _SeatMark {
     Path world(RRect local) => (Path()..addRRect(local)).transform(matrix);
     Path detail(Rect area, double radius) =>
         world(RRect.fromRectAndRadius(area, Radius.circular(radius)));
-    top = world(shape);
     outline = world(shape.inflate(0.84));
-    riser = top.shift(vip ? const Offset(0.8, 1.4) : const Offset(0.55, 0.95));
-    paintBounds = seat.bounds.inflate(4);
-    cushion = detail(
+    riser = top.shift(const Offset(0.42, 1.65));
+    final cushion = detail(
       Rect.fromLTRB(
-        r.left + (vip ? 1.5 : 0.7),
-        r.top + 0.75,
-        r.right - (vip ? 1.5 : 0.7),
-        r.bottom - 2.05,
+        r.left + 1.63,
+        r.top + 0.84,
+        r.right - 1.63,
+        r.bottom - 2.6,
       ),
-      vip ? 1 : 0.7,
+      1.03,
     );
-    backrest = detail(
-      Rect.fromLTRB(
-        r.left + 0.62,
-        r.bottom - 1.88,
-        r.right - 0.62,
-        r.bottom - 0.34,
-      ),
-      0.75,
-    );
-    if (vip) {
-      arms = Path()
-        ..addPath(
-          detail(Rect.fromLTWH(r.left + 0.46, r.top + 1.4, 0.87, 3.78), 0.33),
-          Offset.zero,
-        )
-        ..addPath(
-          detail(Rect.fromLTWH(r.right - 1.33, r.top + 1.4, 0.87, 3.78), 0.33),
+    final frame =
+        detail(
+            Rect.fromLTRB(
+              r.left + 0.43,
+              r.bottom - 2.65,
+              r.right - 0.43,
+              r.bottom - 0.25,
+            ),
+            1.02,
+          )
+          ..addPath(
+            detail(Rect.fromLTWH(r.left + 0.36, r.top + 1.53, 1.2, 4.45), 0.49),
+            Offset.zero,
+          )
+          ..addPath(
+            detail(
+              Rect.fromLTWH(r.right - 1.56, r.top + 1.53, 1.2, 4.45),
+              0.49,
+            ),
+            Offset.zero,
+          );
+    final bevel =
+        detail(
+          Rect.fromLTRB(
+            r.left + 1.76,
+            r.top + .58,
+            r.right - 1.76,
+            r.top + 1.31,
+          ),
+          .34,
+        )..addPath(
+          detail(
+            Rect.fromLTRB(
+              r.left + 1.35,
+              r.bottom - 1.46,
+              r.right - 1.35,
+              r.bottom - .99,
+            ),
+            .23,
+          ),
           Offset.zero,
         );
-    }
-    color = switch (seat.availability) {
-      SeatAvailability.locked => StelliaPalette.locked,
-      SeatAvailability.booked => StelliaPalette.booked,
-      SeatAvailability.available =>
-        vip ? StelliaPalette.lavender : StelliaPalette.silverBlue,
-    };
-    dimColor = color.withAlpha(91);
-    cushionColor = vip ? const Color(0xFF9981CA) : const Color(0xFF7892B3);
-    backColor = vip ? const Color(0xFFE3D2FD) : const Color(0xFFBDCEE4);
+    chair = (cushion: cushion, frame: frame, bevel: bevel);
   }
 
   final SeatPosition seat;
   late final Path top;
   late final Path outline;
-  late final Path cushion;
-  late final Path backrest;
   late final Path riser;
-  Path? arms;
+  ({Path cushion, Path frame, Path bevel})? chair;
   late final Rect paintBounds;
   late final Color color;
-  late final Color dimColor;
-  late final Color cushionColor;
-  late final Color backColor;
+  late final Color shadowColor;
+  late final Color trimColor;
+}
+
+class _DeckLighting {
+  _DeckLighting(VenueDeck deck) : zone = deck.zone {
+    volume = Path.combine(
+      PathOperation.union,
+      deck.surface,
+      deck.surface.shift(ArenaArt.deckDepth(zone)),
+    );
+    bounds = volume.getBounds();
+  }
+
+  final SeatZone zone;
+  late final Path volume;
+  late final Rect bounds;
 }
 
 Paint _outline(Color color, double width) => Paint()
   ..color = color
   ..style = PaintingStyle.stroke
   ..strokeWidth = width;
+
+Color _lit(Color color, int alpha) =>
+    alpha == 255 ? color : color.withAlpha(alpha);

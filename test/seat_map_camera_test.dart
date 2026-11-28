@@ -118,7 +118,7 @@ void main() {
     final transform = camera.transformFor(const Size(440, 423));
     ArenaTarget? hit(Offset world) =>
         hitTestPosition(venue, transform, transform.worldToViewport(world));
-    final side = venue.byId['STANDARD-A-C03']! as SeatPosition;
+    final side = venue.byId['VIP-A-C03']! as SeatPosition;
     expect(hit(side.anchor), same(side));
     expect(
       hit(side.toWorld(Offset(side.localShape.left + .05, 0))),
@@ -134,6 +134,12 @@ void main() {
       isNull,
     );
     final standing = venue.admissions.first;
+    final bench = venue.byId['STANDARD-A-C03']! as SeatPosition;
+    expect(hit(bench.anchor), same(bench));
+    expect(
+      hit(bench.bounds.bottomRight - const Offset(.02, .02)),
+      isNot(same(bench)),
+    );
     expect(hit(standing.anchor), same(standing));
     expect(hit(standing.bounds.topLeft + const Offset(0.25, 0.25)), isNull);
     expect(hit(venue.satelliteStage.center), isNull);

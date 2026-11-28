@@ -46,7 +46,13 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
     _inspection,
     _locatedId,
     _pulse,
+    spotlight: _spotlight,
+    emphasis: _emphasisFor,
   );
+  late final AnimationController _spotlight;
+  late SeatZone? _spotlightTarget = widget.filter.value;
+  final _spotlightFrom = List<double>.filled(SeatZone.values.length, 1);
+  bool _reduceMotion = false;
   late final AnimationController _reset;
   late final AnimationController _pulse;
   late final AnimationController _locatorOpacity;
@@ -74,6 +80,11 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
   @override
   void initState() {
     super.initState();
+    _spotlight = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+      value: 1,
+    );
     _reset =
         AnimationController(
             vsync: this,
@@ -95,17 +106,41 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
           if (status == AnimationStatus.dismissed) _locatedId.value = null;
         });
     _camera.addListener(_clearInspection);
-    widget.filter.addListener(_clearInspection);
+    widget.filter.addListener(_changeSpotlight);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (_reduceMotion && _spotlight.isAnimating) _spotlight.value = 1;
     final position = Scrollable.maybeOf(context)?.position;
     if (identical(position, _pageScroll)) return;
     _pageScroll?.removeListener(_onPageScroll);
     _pageScroll = position;
     _pageScroll?.addListener(_onPageScroll);
+  }
+
+  double _emphasisFor(SeatZone zone) {
+    final end = _spotlightTarget == null || _spotlightTarget == zone
+        ? 1.0
+        : 0.0;
+    final progress = Curves.easeOutCubic.transform(_spotlight.value);
+    final start = _spotlightFrom[zone.index];
+    return start + (end - start) * progress;
+  }
+
+  void _changeSpotlight() {
+    _clearInspection();
+    for (final zone in SeatZone.values) {
+      _spotlightFrom[zone.index] = _emphasisFor(zone);
+    }
+    _spotlightTarget = widget.filter.value;
+    if (_reduceMotion) {
+      _spotlight.value = 1;
+    } else {
+      _spotlight.forward(from: 0);
+    }
   }
 
   void _onPageScroll() {
@@ -347,7 +382,7 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
 
   @override
   void dispose() {
-    widget.filter.removeListener(_clearInspection);
+    widget.filter.removeListener(_changeSpotlight);
     _pageScroll?.removeListener(_onPageScroll);
     _camera.removeListener(_clearInspection);
     _longPress?.cancel();
@@ -356,6 +391,7 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
     _painter.dispose();
     _camera.dispose();
     _pulse.dispose();
+    _spotlight.dispose();
     _locatorOpacity.dispose();
     _locatedId.dispose();
     _inspection.dispose();
@@ -512,6 +548,17 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
                       selection: widget.selection,
                       viewport: visible,
                       seat: seat,
+                      anchor: _camera
+                          .transformFor(viewport)
+                          .worldToViewport(position.anchor),
+                      avoid: _camera.isAtFit(viewport)
+                          ? null
+                          : Rect.fromLTWH(
+                              viewport.width - 56,
+                              viewport.height - 56,
+                              50,
+                              50,
+                            ),
                     );
                     return locatedId == null
                         ? bubble

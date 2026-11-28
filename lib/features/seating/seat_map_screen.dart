@@ -145,7 +145,9 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
                 (constraints.maxWidth >= 860 ||
                     constraints.maxWidth >= 670 &&
                         constraints.maxWidth > constraints.maxHeight);
-            return sidePanel ? _landscape(constraints) : _portrait();
+            return sidePanel
+                ? _landscape(constraints)
+                : _portrait(height: constraints.maxHeight);
           },
         ),
       ),
@@ -218,81 +220,88 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
 
   Widget _summary() => TicketSummary(selection: _selection, onExpand: _expand);
 
-  Widget _header({required bool wide}) => ArenaHeader(
+  Widget _header({required bool wide, bool compact = false}) => ArenaHeader(
     wide: wide,
+    compact: compact,
     onShowTickets: _showTickets,
     onBack: widget.showBack ? () => Navigator.maybePop(context) : null,
   );
 
-  Widget _portrait() => Center(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 520),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 5, 14, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: CustomScrollView(
-                controller: _portraitScroll,
-                key: const PageStorageKey('arena-portrait-scroll'),
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: ValueListenableBuilder<SeatZone?>(
-                      valueListenable: _filter,
-                      builder: (context, active, _) => Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _header(wide: false),
-                          const SizedBox(height: 13),
-                          _filters(),
-                          const SizedBox(height: 9),
-                          if (active != null) ...[
-                            _category(expanded: false),
-                            const SizedBox(height: 7),
+  Widget _portrait({required double height}) {
+    final compact = height < 700;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 5, 14, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: CustomScrollView(
+                  controller: _portraitScroll,
+                  key: const PageStorageKey('arena-portrait-scroll'),
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: ValueListenableBuilder<SeatZone?>(
+                        valueListenable: _filter,
+                        builder: (context, active, _) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _header(wide: false, compact: compact),
+                            SizedBox(height: compact ? 7 : 13),
+                            _filters(),
+                            const SizedBox(height: 9),
+                            if (active != null) ...[
+                              _category(expanded: false),
+                              const SizedBox(height: 7),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
-                  ),
-                  SliverLayoutBuilder(
-                    builder: (context, constraints) {
-                      final naturalHeight =
-                          math.max(0.0, constraints.crossAxisExtent - 16) /
-                          _selection.venue.size.aspectRatio;
-                      final availableHeight =
-                          constraints.viewportMainAxisExtent -
-                          constraints.precedingScrollExtent -
-                          63;
-                      final frameHeight = availableHeight
-                          .clamp(
-                            math.min(naturalHeight + 32, 300),
-                            naturalHeight + 47,
-                          )
-                          .toDouble();
-                      return SliverToBoxAdapter(
-                        child: SizedBox(
-                          height: frameHeight,
-                          child: _arenaFrame(map: Expanded(child: _map())),
-                        ),
-                      );
-                    },
-                  ),
-                  const SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(3, 8, 0, 9),
-                      child: ArenaLegend(),
+                    SliverLayoutBuilder(
+                      builder: (context, constraints) {
+                        final naturalHeight =
+                            math.max(0.0, constraints.crossAxisExtent - 16) /
+                            _selection.venue.size.aspectRatio;
+                        final availableHeight =
+                            constraints.viewportMainAxisExtent -
+                            constraints.precedingScrollExtent -
+                            46;
+                        final frameHeight = availableHeight
+                            .clamp(
+                              math.min(
+                                naturalHeight + 32,
+                                height < 600 ? 248 : 300,
+                              ),
+                              naturalHeight + 47,
+                            )
+                            .toDouble();
+                        return SliverToBoxAdapter(
+                          child: SizedBox(
+                            height: frameHeight,
+                            child: _arenaFrame(map: Expanded(child: _map())),
+                          ),
+                        );
+                      },
                     ),
-                  ),
-                ],
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(3, 8, 0, 9),
+                        child: ArenaLegend(),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            _summary(),
-          ],
+              _summary(),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _landscape(BoxConstraints constraints) {
     final compact = constraints.maxHeight < 500;

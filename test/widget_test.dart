@@ -141,6 +141,64 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets(
+    'Spotlight transitions without moving the map or losing mixed picks',
+    (tester) async {
+      await launch(tester);
+      const lunar = 'VIP-A-B02';
+      const star = 'STANDARD-C-C03';
+      await tester.tapAt(seatPoint(tester, lunar));
+      await tester.tapAt(seatPoint(tester, star));
+      await chooseOrbit(tester);
+      await wheel(tester, tester.getCenter(map), -140);
+      await tester.pumpAndSettle();
+      final renderer = painter(tester);
+      final viewport = tester.getSize(map);
+      final pose = renderer.camera.transformFor(viewport);
+      await tester.tap(find.text('VIP'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 85));
+      expect(renderer.spotlight!.isAnimating, isTrue);
+      expect(renderer.emphasis!(SeatZone.standard), inExclusiveRange(0, 1));
+      expect(renderer.emphasis!(SeatZone.vip), 1);
+      await tester.pumpAndSettle();
+      expect(renderer.emphasis!(SeatZone.standing), 0);
+      expect(renderer.camera.zoom, greaterThan(1));
+      expect(renderer.camera.transformFor(viewport).origin, pose.origin);
+      expect(renderer.selection.selectedIds, [lunar, star]);
+      expect(renderer.selection.ticketCount, 3);
+      expect(renderer.selection.totalPrice, 3080000);
+      await tester.tap(find.text('Tất cả'));
+      await tester.pumpAndSettle();
+      expect(renderer.emphasis!(SeatZone.standard), 1);
+    },
+  );
+
+  testWidgets('Adjacent Star segments remain independent after zoom and pan', (
+    tester,
+  ) async {
+    await launch(tester);
+    const first = 'STANDARD-C-C03';
+    const next = 'STANDARD-C-C04';
+    await tester.tap(find.text('Phổ thông'));
+    await tester.pumpAndSettle();
+    await wheel(tester, seatPoint(tester, first), -320);
+    await tester.pumpAndSettle();
+      await tester.drag(map, const Offset(14, -22));
+    await tester.pumpAndSettle();
+    await tester.tapAt(seatPoint(tester, first));
+    await tester.pump();
+    expectAnchored(tester, first);
+    await tester.tapAt(seatPoint(tester, next));
+    await tester.pumpAndSettle();
+    expect(painter(tester).selection.selectedIds, [first, next]);
+    expect(painter(tester).selection.totalPrice, 1380000);
+    await tester.tapAt(seatPoint(tester, first));
+    await tester.pumpAndSettle();
+    expect(painter(tester).selection.selectedIds, [next]);
+    expect(painter(tester).selection.totalPrice, 690000);
+  });
+
   Future<void> launchAppArena(
     WidgetTester tester, {
     BookingRepository? repository,
@@ -473,7 +531,11 @@ void main() {
       await wheel(tester, tester.getCenter(map), -220);
       await tester.pumpAndSettle();
       final zoom = painter(tester).camera.zoom;
-      await tester.drag(find.text('GIỎ VÉ'), const Offset(0, -100));
+      final grip = find.descendant(
+        of: find.byType(TicketSummary),
+        matching: find.byType(StelliaGrip),
+      );
+      await tester.drag(grip, const Offset(0, -100));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('selected-VIP-A-B02')), findsOneWidget);
       expect(find.byKey(const ValueKey('selected-ORBIT-A')), findsOneWidget);
@@ -494,7 +556,7 @@ void main() {
       expect(painter(tester).camera.zoom, zoom);
       expect(painter(tester).filter.value, SeatZone.vip);
 
-      await tester.drag(find.text('GIỎ VÉ'), const Offset(0, -100));
+      await tester.drag(grip, const Offset(0, -100));
       await tester.pumpAndSettle();
       expect(find.text('Vé đã chọn'), findsOneWidget);
       await tester.drag(find.text('Vé đã chọn'), const Offset(0, 300));
@@ -780,6 +842,11 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await launch(tester, size: const Size(320, 650));
       for (final size in [
+        const Size(320, 568),
+        const Size(360, 640),
+        const Size(390, 844),
+        const Size(403, 610),
+        const Size(414, 864),
         const Size(320, 650),
         const Size(768, 1024),
         const Size(1024, 768),
@@ -794,7 +861,11 @@ void main() {
         }
         expect(map, findsOneWidget);
         expect(find.text('320 chỗ'), findsOneWidget);
-        expect(tester.getSize(map).shortestSide, greaterThan(235));
+        expect(
+          tester.getSize(map).shortestSide,
+          greaterThan(size.height < 600 ? 190 : 235),
+          reason: '$size',
+        );
       }
     },
   );

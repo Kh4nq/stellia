@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui';
 
 /// Ticket products for the fictional Stellia concert.
@@ -89,6 +90,7 @@ class SeatPosition extends ArenaTarget {
     required Size size,
     required this.availability,
     this.angle = 0,
+    this.benchSurface,
   }) : assert(zone != SeatZone.standing),
        localShape = RRect.fromRectAndRadius(
          Rect.fromCenter(
@@ -112,15 +114,41 @@ class SeatPosition extends ArenaTarget {
   final SeatAvailability availability;
   final double angle;
   final RRect localShape;
+  final Path? benchSurface;
   final double _cos;
   final double _sin;
 
+  late final Path footprint =
+      benchSurface ??
+      (Path()..addRRect(localShape)).transform(
+        Float64List.fromList([
+          _cos,
+          _sin,
+          0,
+          0,
+          -_sin,
+          _cos,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          anchor.dx,
+          anchor.dy,
+          0,
+          1,
+        ]),
+      );
+
   @override
-  late final Rect bounds = Rect.fromCenter(
-    center: anchor,
-    width: localShape.width * _cos.abs() + localShape.height * _sin.abs(),
-    height: localShape.width * _sin.abs() + localShape.height * _cos.abs(),
-  );
+  late final Rect bounds =
+      benchSurface?.getBounds() ??
+      Rect.fromCenter(
+        center: anchor,
+        width: localShape.width * _cos.abs() + localShape.height * _sin.abs(),
+        height: localShape.width * _sin.abs() + localShape.height * _cos.abs(),
+      );
 
   Offset toWorld(Offset point) =>
       anchor +
@@ -132,11 +160,24 @@ class SeatPosition extends ArenaTarget {
   @override
   bool contains(Offset point) {
     if (!bounds.contains(point)) return false;
+    if (benchSurface case final surface?) return surface.contains(point);
     final p = point - anchor;
     return localShape.contains(
       Offset(p.dx * _cos + p.dy * _sin, p.dy * _cos - p.dx * _sin),
     );
   }
+}
+
+class BenchRow {
+  const BenchRow({
+    required this.riser,
+    required this.spine,
+    required this.frontLip,
+  });
+
+  final Path riser;
+  final Path spine;
+  final Path frontLip;
 }
 
 class AdmissionZone extends ArenaTarget {
@@ -190,9 +231,11 @@ class VenueDeck {
     required Iterable<Offset> frontEdge,
     required this.labelAt,
     required Iterable<SeatPosition> seats,
+    Iterable<BenchRow> benches = const [],
   }) : tiers = List.unmodifiable(tiers),
        frontEdge = List.unmodifiable(frontEdge),
-       seats = List.unmodifiable(seats);
+       seats = List.unmodifiable(seats),
+       benches = List.unmodifiable(benches);
 
   final String name;
   final SeatZone zone;
@@ -201,6 +244,7 @@ class VenueDeck {
   final List<Offset> frontEdge;
   final Offset labelAt;
   final List<SeatPosition> seats;
+  final List<BenchRow> benches;
 }
 
 /// Straight edge bounds and midpoint bows of the main stage.

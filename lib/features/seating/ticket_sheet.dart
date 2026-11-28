@@ -27,8 +27,8 @@ Future<TicketSheetResult?> showTicketSheet(
         listenable: selection,
         builder: (context, _) {
           final textScale = MediaQuery.textScalerOf(context).scale(12) / 12;
-          final desired = (207 + 78 * selection.lineCount) * textScale;
-          final initial = (desired / constraints.maxHeight).clamp(.29, .66);
+          final desired = (157 + 78 * selection.lineCount) * textScale;
+          final initial = (desired / constraints.maxHeight).clamp(.27, .66);
           return DraggableScrollableSheet(
             expand: false,
             initialChildSize: initial,
@@ -51,9 +51,21 @@ Future<TicketSheetResult?> showTicketSheet(
                             Expanded(
                               child: Text(
                                 'Vé đã chọn',
-                                style: StelliaType.title(33),
+                                style: StelliaType.title(29),
                               ),
                             ),
+                            if (selection.ticketCount > 0)
+                              TextButton(
+                                onPressed: selection.clear,
+                                style: TextButton.styleFrom(
+                                  foregroundColor: StelliaPalette.pink,
+                                  textStyle: const TextStyle(fontSize: 11),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                  ),
+                                ),
+                                child: const Text('Bỏ chọn tất cả'),
+                              ),
                             IconButton(
                               tooltip: 'Thu gọn vé',
                               onPressed: () => Navigator.pop(context),
@@ -63,20 +75,6 @@ Future<TicketSheetResult?> showTicketSheet(
                               ),
                             ),
                           ],
-                        ),
-                        _TicketTotals(selection: selection),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton(
-                            onPressed: selection.ticketCount == 0
-                                ? null
-                                : selection.clear,
-                            style: TextButton.styleFrom(
-                              foregroundColor: StelliaPalette.pink,
-                              textStyle: const TextStyle(fontSize: 11),
-                            ),
-                            child: const Text('Bỏ chọn tất cả'),
-                          ),
                         ),
                         ..._lines(
                           context,
@@ -99,15 +97,22 @@ Future<TicketSheetResult?> showTicketSheet(
                     top: false,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 6, 16, 11),
-                      child: StelliaAction(
-                        label: 'Tiếp tục đặt vé',
-                        icon: Icons.arrow_forward_rounded,
-                        onPressed: selection.ticketCount == 0
-                            ? null
-                            : () => Navigator.pop<TicketSheetResult>(context, (
-                                seatId: null,
-                                checkout: true,
-                              )),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _TicketTotals(selection: selection),
+                          const SizedBox(height: 6),
+                          StelliaAction(
+                            label: 'Tiếp tục đặt vé',
+                            icon: Icons.arrow_forward_rounded,
+                            onPressed: selection.ticketCount == 0
+                                ? null
+                                : () => Navigator.pop<TicketSheetResult>(
+                                    context,
+                                    (seatId: null, checkout: true),
+                                  ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -239,8 +244,6 @@ class _TicketSummaryState extends State<TicketSummary> {
               children: [
                 const Center(child: StelliaGrip()),
                 const SizedBox(height: 6),
-                const Text('GIỎ VÉ', style: StelliaType.caption),
-                const SizedBox(height: 3),
                 _TicketTotals(selection: selection),
                 const SizedBox(height: 7),
                 if (!selection.ready && !selection.loading) ...[

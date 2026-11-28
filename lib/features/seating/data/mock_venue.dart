@@ -55,9 +55,9 @@ AdmissionZone _orbit(int index) {
 }
 
 VenueDeck _lunar(int index) {
-  final left = index == 0 ? 80.0 : 194.0;
-  const width = 86.0;
-  const depth = 83.0;
+  final left = index == 0 ? 86.0 : 196.0;
+  const width = 78.0;
+  const depth = 81.0;
   Offset across(double t, double d) =>
       Offset(left + t * width, 196 + 6 * 4 * t * (1 - t) + d);
   return _deck(
@@ -69,9 +69,9 @@ VenueDeck _lunar(int index) {
     columns: 6,
     inset: 0.112,
     firstRow: 22,
-    rowStep: 13.1,
+    rowStep: 12.55,
     depth: depth,
-    size: const Size(9.8, 7.7),
+    size: const Size(10.4, 9.4),
   );
 }
 
@@ -79,8 +79,8 @@ VenueDeck _star(int index) {
   final side = index < 2;
   final right = index.isOdd;
   Offset rail(double t) => side
-      ? Offset(69 + 15 * (2 * t - 1) * (2 * t - 1), 89 + 173 * t)
-      : Offset(45 + 121 * t, 292 + 27 * (2 * t - t * t));
+      ? Offset(63 + 15 * (2 * t - 1) * (2 * t - 1), 89 + 173 * t)
+      : Offset(45 + 121 * t, 295 + 27 * (2 * t - t * t));
   Offset tangent(double t) =>
       side ? Offset(60 * (2 * t - 1), 173) : Offset(121, 54 * (1 - t));
   Offset point(double t, double depth) {
@@ -128,11 +128,30 @@ VenueDeck _deck({
   final letter = String.fromCharCode(65 + index);
   final name = '${zone.nameOnMap} $letter';
   final prefix = zone == SeatZone.vip ? 'VIP' : 'STANDARD';
-  List<Offset> curve(double offset) => [
-    for (var i = 0; i <= 28; i++) point(i / 28, offset),
-  ];
-  Path strip(double start, double end) =>
-      Path()..addPolygon([...curve(start), ...curve(end).reversed], true);
+  final hasBenches = zone == SeatZone.standard;
+  List<Offset> curve(double offset, [double from = 0, double to = 1]) {
+    final divisions = ((to - from) * 30).ceil();
+    return [
+      for (var i = 0; i <= divisions; i++)
+        point(from + (to - from) * i / divisions, offset),
+    ];
+  }
+
+  Path strip(double start, double end, [double from = 0, double to = 1]) =>
+      Path()..addPolygon([
+        ...curve(start, from, to),
+        ...curve(end, from, to).reversed,
+      ], true);
+  const benchStart = 0.075;
+  const benchEnd = 0.925;
+  const seam = 0.0027;
+  double depthAt(int row) => firstRow + row * rowStep;
+  double columnAt(int column) => hasBenches
+      ? benchStart + (benchEnd - benchStart) * column / columns
+      : inset + (1 - 2 * inset) * column / (columns - 1);
+  double centerAt(int column) => hasBenches
+      ? (columnAt(column) + columnAt(column + 1)) / 2
+      : columnAt(column);
   final seats = [
     for (var row = 0; row < rows; row++)
       for (var column = 0; column < columns; column++)
@@ -144,13 +163,18 @@ VenueDeck _deck({
           row,
           column,
           index,
-          point(
-            inset + (1 - 2 * inset) * column / (columns - 1),
-            firstRow + row * rowStep,
-          ),
-          viewingAngle(inset + (1 - 2 * inset) * column / (columns - 1)),
+          point(centerAt(column), depthAt(row)),
+          viewingAngle(centerAt(column)),
           size,
           columns,
+          hasBenches
+              ? strip(
+                  depthAt(row) - 2.65,
+                  depthAt(row) + 2.25,
+                  columnAt(column) + seam,
+                  columnAt(column + 1) - seam,
+                )
+              : null,
         ),
   ];
   return VenueDeck(
@@ -167,6 +191,25 @@ VenueDeck _deck({
         ),
     ],
     seats: seats,
+    benches: [
+      if (hasBenches)
+        for (var row = 0; row < rows; row++)
+          BenchRow(
+            riser: strip(depthAt(row) - 4, depthAt(row) - 2.5),
+            frontLip: strip(
+              depthAt(row) + 2.25,
+              depthAt(row) + 3.6,
+              benchStart,
+              benchEnd,
+            ),
+            spine: strip(
+              depthAt(row) - 2.95,
+              depthAt(row) + 3.85,
+              benchStart,
+              benchEnd,
+            ),
+          ),
+    ],
   );
 }
 
@@ -182,6 +225,7 @@ SeatPosition _seat(
   double angle,
   Size size,
   int columns,
+  Path? benchSurface,
 ) => SeatPosition(
   id: '$prefix-$letter-${String.fromCharCode(65 + row)}${(col + 1).toString().padLeft(2, '0')}',
   section: section,
@@ -189,6 +233,7 @@ SeatPosition _seat(
   anchor: center,
   size: size,
   angle: angle,
+  benchSurface: benchSurface,
   availability: _availability(row * columns + col, index),
 );
 

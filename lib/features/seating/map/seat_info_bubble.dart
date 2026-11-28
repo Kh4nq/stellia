@@ -14,6 +14,8 @@ class SeatInfoBubble extends StatelessWidget {
     required this.selection,
     required this.viewport,
     required this.seat,
+    this.anchor,
+    this.avoid,
     super.key,
   });
 
@@ -21,6 +23,8 @@ class SeatInfoBubble extends StatelessWidget {
   final SeatSelectionController selection;
   final Rect viewport;
   final Rect seat;
+  final Offset? anchor;
+  final Rect? avoid;
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +66,8 @@ class SeatInfoBubble extends StatelessWidget {
     return _SeatInfoLayout(
       viewport: viewport,
       seat: seat,
+      anchor: anchor,
+      avoid: avoid,
       child: FittedBox(
         fit: BoxFit.scaleDown,
         child: ConstrainedBox(
@@ -117,38 +123,52 @@ class _SeatInfoLayout extends SingleChildRenderObjectWidget {
   const _SeatInfoLayout({
     required this.viewport,
     required this.seat,
+    required this.anchor,
+    required this.avoid,
     required super.child,
   });
 
   final Rect viewport;
   final Rect seat;
+  final Offset? anchor;
+  final Rect? avoid;
 
   @override
   _RenderSeatInfoLayout createRenderObject(BuildContext context) =>
-      _RenderSeatInfoLayout(viewport, seat);
+      _RenderSeatInfoLayout(viewport, seat, anchor, avoid);
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderSeatInfoLayout renderObject,
-  ) => renderObject.updateAnchor(viewport, seat);
+  ) => renderObject.updateAnchor(viewport, seat, anchor, avoid);
 }
 
 enum _Side { above, below, left, right }
 
 class _RenderSeatInfoLayout extends RenderShiftedBox {
-  _RenderSeatInfoLayout(this._viewport, this._seat) : super(null);
+  _RenderSeatInfoLayout(this._viewport, this._seat, this._anchor, this._avoid)
+    : super(null);
 
   static const _gap = 9.0;
   final _arrow = Path();
   final _arrowPaint = Paint()..color = StelliaPalette.panel;
   Rect _viewport;
   Rect _seat;
+  Offset? _anchor;
+  Rect? _avoid;
 
-  void updateAnchor(Rect viewport, Rect seat) {
-    if (_viewport == viewport && _seat == seat) return;
+  void updateAnchor(Rect viewport, Rect seat, Offset? anchor, Rect? avoid) {
+    if (_viewport == viewport &&
+        _seat == seat &&
+        _anchor == anchor &&
+        _avoid == avoid) {
+      return;
+    }
     _viewport = viewport;
     _seat = seat;
+    _anchor = anchor;
+    _avoid = avoid;
     markNeedsLayout();
   }
 
@@ -158,7 +178,10 @@ class _RenderSeatInfoLayout extends RenderShiftedBox {
     _arrow.reset();
     final card = child!;
     final bounds = _viewport.deflate(5);
-    final target = _seat.intersect(_viewport).center;
+    final visibleSeat = _seat.intersect(_viewport);
+    final target = _anchor != null && visibleSeat.contains(_anchor!)
+        ? _anchor!
+        : visibleSeat.center;
     final preferAbove = target.dy < bounds.center.dy;
     final preferLeft = target.dx > bounds.center.dx;
     final candidates = [
@@ -172,7 +195,7 @@ class _RenderSeatInfoLayout extends RenderShiftedBox {
     var side = candidates.first;
     var bestScale = 0.0;
     for (final candidate in candidates) {
-      final available = switch (candidate) {
+      var available = switch (candidate) {
         _Side.above => Rect.fromLTRB(
           bounds.left,
           bounds.top,
@@ -198,6 +221,25 @@ class _RenderSeatInfoLayout extends RenderShiftedBox {
           bounds.bottom,
         ),
       };
+      if (_avoid case final avoid? when avoid.overlaps(available)) {
+        final above = Rect.fromLTRB(
+          available.left,
+          available.top,
+          available.right,
+          avoid.top,
+        );
+        final left = Rect.fromLTRB(
+          available.left,
+          available.top,
+          avoid.left,
+          available.bottom,
+        );
+        double fit(Rect area) => math.min(
+          area.width / preferred.width,
+          area.height / preferred.height,
+        );
+        available = fit(above) > fit(left) ? above : left;
+      }
       if (available.isEmpty) continue;
       final scale = math.min(
         available.width / preferred.width,

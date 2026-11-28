@@ -46,16 +46,23 @@ class CategoryInfo extends StatelessWidget {
                 runSpacing: 3,
                 alignment: WrapAlignment.spaceBetween,
                 children: [
-                  Text(
-                    '${zone.nameOnMap} · ${zone.label}',
-                    style: TextStyle(
-                      color: zoneColor(zone),
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ZoneGlyph(zone),
+                      const SizedBox(width: 6),
+                      Text(
+                        '${zone.nameOnMap} · ${zone.label}',
+                        style: TextStyle(
+                          color: zoneColor(zone),
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
                   ),
                   Text(
-                    '${formatPrice(zone.price)} / vé',
+                    '${formatPrice(zone.price).replaceAll(' ', '\u00a0')} / vé',
                     style: const TextStyle(
                       color: StelliaPalette.pink,
                       fontSize: 11,
@@ -75,14 +82,23 @@ class CategoryInfo extends StatelessWidget {
                     ),
                   ),
                 ),
-              Row(
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                runAlignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
                 children: [
-                  Expanded(
-                    child: Text(
-                      selection.ready
-                          ? '${selection.availableFor(zone)} / ${selection.venue.capacityFor(zone)} vé còn'
-                          : 'Chưa tải số vé',
-                      style: const TextStyle(fontSize: 11),
+                  Text(
+                    selection.ready
+                        ? '${selection.availableFor(zone)} / ${selection.venue.capacityFor(zone)} vé còn'
+                        : 'Chưa tải số vé',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                  Text(
+                    zone.entrance,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: StelliaPalette.secondaryText,
                     ),
                   ),
                   TextButton(
@@ -100,13 +116,6 @@ class CategoryInfo extends StatelessWidget {
                     child: const Text('Quyền lợi'),
                   ),
                 ],
-              ),
-              Text(
-                zone.entrance,
-                style: const TextStyle(
-                  fontSize: 9.5,
-                  color: StelliaPalette.secondaryText,
-                ),
               ),
             ],
           ),

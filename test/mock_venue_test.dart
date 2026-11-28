@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stellia/features/seating/data/mock_venue.dart';
 import 'package:stellia/features/seating/data/venue.dart';
@@ -45,7 +48,7 @@ void main() {
     expect(snapshot(venue), orderedEquals(snapshot(buildMockVenue())));
   });
 
-  test('Orbit polygons and rotated Star seats share visible hit geometry', () {
+  test('Orbit polygons and Lunar chairs share visible hit geometry', () {
     final venue = buildMockVenue();
     expect(venue.admissions.map((floor) => floor.section), [
       'Orbit A',
@@ -81,6 +84,8 @@ void main() {
     }
     for (final seat in venue.positions) {
       expect(seat.contains(seat.anchor), isTrue);
+      expect(seat.footprint.contains(seat.anchor), isTrue);
+      if (seat.zone == SeatZone.standard) continue;
       expect(
         seat.contains(seat.toWorld(Offset(seat.localShape.left + .3, 0))),
         isTrue,
@@ -97,6 +102,51 @@ void main() {
   });
 
   test(
+    'Five continuous benches on each Star deck preserve independent segments',
+    () {
+      final venue = buildMockVenue();
+      for (final deck in venue.decks.where(
+        (deck) => deck.zone == SeatZone.standard,
+      )) {
+        expect(deck.benches, hasLength(5));
+        for (final (index, row) in deck.benches.indexed) {
+          final seats = deck.seats.skip(index * 5).take(5).toList();
+          for (final seat in seats) {
+            expect(seat.footprint, same(seat.benchSurface));
+            expect(row.spine.contains(seat.anchor), isTrue);
+            expect(row.riser.contains(seat.anchor), isFalse);
+            expect(seats.where((other) => other.contains(seat.anchor)), [seat]);
+          }
+        }
+      }
+
+      // On Star A the seam follows the rail normal, not a bounding-box edge.
+      Offset sideSeat(double t) {
+        final tangent = Offset(60 * (2 * t - 1), 173);
+        return Offset(
+              63 + 15 * math.pow(2 * t - 1, 2).toDouble(),
+              89 + 173 * t,
+            ) +
+            Offset(-tangent.dy, tangent.dx) * (13.4 / tangent.distance);
+      }
+
+      final left = venue.byId['STANDARD-A-A01']!;
+      final right = venue.byId['STANDARD-A-A02']!;
+      const seam = .075 + .85 / 5;
+      expect(left.contains(sideSeat(seam - .004)), isTrue);
+      expect(right.contains(sideSeat(seam + .004)), isTrue);
+      expect(
+        venue.targets.where((target) => target.contains(sideSeat(seam))),
+        isEmpty,
+      );
+      expect(
+        venue.decks[2].benches.first.spine.contains(sideSeat(seam)),
+        isTrue,
+      );
+    },
+  );
+
+  test(
     'Interactive targets do not overlap and seats remain on their decks',
     () {
       final venue = buildMockVenue();
@@ -104,18 +154,15 @@ void main() {
       for (final deck in venue.decks) {
         for (final seat in deck.seats) {
           expect(deck.surface.contains(seat.anchor), isTrue, reason: seat.id);
-          for (final corner in [
-            seat.localShape.outerRect.topLeft,
-            seat.localShape.outerRect.topRight,
-            seat.localShape.outerRect.bottomLeft,
-            seat.localShape.outerRect.bottomRight,
-          ]) {
-            expect(
-              deck.surface.contains(seat.toWorld(corner)),
-              isTrue,
-              reason: seat.id,
-            );
-          }
+          expect(
+            Path.combine(
+              PathOperation.difference,
+              seat.footprint,
+              deck.surface,
+            ).getBounds().isEmpty,
+            isTrue,
+            reason: seat.id,
+          );
         }
       }
       for (final (index, target) in venue.targets.indexed) {
@@ -140,9 +187,18 @@ void main() {
           reason: target.id,
         );
         for (final other in venue.targets.skip(index + 1)) {
+          if (!target.bounds.overlaps(other.bounds)) continue;
+          Path footprint(ArenaTarget target) => switch (target) {
+            SeatPosition seat => seat.footprint,
+            AdmissionZone zone => zone.floor,
+          };
           expect(
-            target.bounds.overlaps(other.bounds),
-            isFalse,
+            Path.combine(
+              PathOperation.intersect,
+              footprint(target),
+              footprint(other),
+            ).getBounds().isEmpty,
+            isTrue,
             reason: '${target.id} / ${other.id}',
           );
         }
