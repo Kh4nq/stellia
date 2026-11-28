@@ -54,11 +54,23 @@ abstract final class StelliaType {
   );
 }
 
+abstract final class StelliaSurfaceTokens {
+  static const controlRadius = 11.0;
+  static const cardRadius = 20.0;
+  static const inset = 12.0;
+  static const transition = Duration(milliseconds: 160);
+  static const shadow = BoxShadow(
+    color: Color(0x29040712),
+    offset: Offset(0, 4),
+    blurRadius: 9,
+  );
+}
+
 class StelliaSurface extends StatelessWidget {
   const StelliaSurface({
     required this.child,
     this.gradient,
-    this.radius = 20,
+    this.radius = StelliaSurfaceTokens.cardRadius,
     super.key,
   });
 
@@ -72,6 +84,7 @@ class StelliaSurface extends StatelessWidget {
       gradient: gradient ?? StelliaPalette.surface,
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(color: StelliaPalette.border),
+      boxShadow: const [StelliaSurfaceTokens.shadow],
     ),
     child: child,
   );
@@ -93,20 +106,25 @@ class StelliaAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
+      duration: StelliaSurfaceTokens.transition,
       decoration: BoxDecoration(
         color: enabled ? null : const Color(0xFF24253D),
         gradient: enabled ? StelliaPalette.action : null,
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(StelliaSurfaceTokens.controlRadius),
+        border: enabled ? Border.all(color: const Color(0x55FFF0FC)) : null,
+        boxShadow: enabled ? const [StelliaSurfaceTokens.shadow] : null,
       ),
       child: TextButton(
         onPressed: onPressed,
         style: TextButton.styleFrom(
           foregroundColor: StelliaPalette.ink,
           disabledForegroundColor: StelliaPalette.secondaryText,
+          overlayColor: const Color(0x42221A35),
           minimumSize: const Size.fromHeight(43),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(11),
+            borderRadius: BorderRadius.circular(
+              StelliaSurfaceTokens.controlRadius,
+            ),
           ),
           textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
         ),
@@ -123,4 +141,18 @@ class StelliaAction extends StatelessWidget {
       ),
     );
   }
+}
+
+class StelliaGrip extends StatelessWidget {
+  const StelliaGrip({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 33,
+    height: 3,
+    decoration: BoxDecoration(
+      color: const Color(0xFF766989),
+      borderRadius: BorderRadius.circular(2),
+    ),
+  );
 }

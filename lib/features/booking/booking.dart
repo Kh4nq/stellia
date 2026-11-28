@@ -1,39 +1,77 @@
 import '../seating/data/venue.dart';
 
-class BookingTicket {
-  const BookingTicket({
-    required this.seatId,
-    required this.zone,
-    required this.price,
-  });
+sealed class BookingTicket {
+  const BookingTicket(this.price);
 
-  BookingTicket.fromPosition(SeatPosition position)
-    : seatId = position.id,
-      zone = position.zone,
-      price = position.zone.price;
-
-  final String seatId;
-  final SeatZone zone;
   final int price;
+  String get targetId;
+  SeatZone get zone;
+  int get quantity;
+  int get subtotal => price * quantity;
+  Map<String, Object> toJson();
 
-  static BookingTicket? fromJson(Object? value) {
-    if (value case {
+  static BookingTicket? read(Object? json) => switch (json) {
+    {
+      'type': 'seat',
       'seatId': final String id,
       'category': final String category,
       'price': final int price,
-    }) {
-      for (final zone in SeatZone.values) {
-        if (zone.name == category && id.isNotEmpty && price > 0) {
-          return BookingTicket(seatId: id, zone: zone, price: price);
-        }
-      }
     }
-    return null;
-  }
+        when id.isNotEmpty &&
+            price > 0 &&
+            SeatZone.values.any(
+              (zone) => zone != SeatZone.standing && zone.name == category,
+            ) =>
+      NumberedTicket(id, SeatZone.values.byName(category), price),
+    {
+      'type': 'admission',
+      'zoneId': final String id,
+      'quantity': final int quantity,
+      'price': final int price,
+    }
+        when id.isNotEmpty && quantity > 0 && price > 0 =>
+      AdmissionTicket(id, quantity, price),
+    _ => null,
+  };
+}
 
+class NumberedTicket extends BookingTicket {
+  const NumberedTicket(this.targetId, this.zone, super.price);
+
+  NumberedTicket.fromPosition(SeatPosition seat)
+    : this(seat.id, seat.zone, seat.zone.price);
+
+  @override
+  final String targetId;
+  @override
+  final SeatZone zone;
+  @override
+  int get quantity => 1;
+
+  @override
   Map<String, Object> toJson() => {
-    'seatId': seatId,
+    'type': 'seat',
+    'seatId': targetId,
     'category': zone.name,
+    'price': price,
+  };
+}
+
+class AdmissionTicket extends BookingTicket {
+  const AdmissionTicket(this.targetId, this.quantity, super.price);
+
+  @override
+  final String targetId;
+  @override
+  final int quantity;
+  @override
+  SeatZone get zone => SeatZone.standing;
+
+  @override
+  Map<String, Object> toJson() => {
+    'type': 'admission',
+    'zoneId': targetId,
+    'quantity': quantity,
     'price': price,
   };
 }
@@ -49,29 +87,9 @@ class Booking {
   final DateTime timestamp;
   final List<BookingTicket> tickets;
 
-  int get total => tickets.fold(0, (sum, ticket) => sum + ticket.price);
-
-  static Booking? fromJson(Object? value) {
-    if (value case {
-      'id': final String id,
-      'timestamp': final String time,
-      'tickets': final List<Object?> entries,
-      'total': final int total,
-    }) {
-      final timestamp = DateTime.tryParse(time);
-      if (id.isEmpty || timestamp == null || entries.isEmpty) return null;
-      final tickets = <BookingTicket>[];
-      final ids = <String>{};
-      for (final entry in entries) {
-        final ticket = BookingTicket.fromJson(entry);
-        if (ticket == null || !ids.add(ticket.seatId)) return null;
-        tickets.add(ticket);
-      }
-      final booking = Booking(id: id, timestamp: timestamp, tickets: tickets);
-      if (booking.total == total) return booking;
-    }
-    return null;
-  }
+  int get total => tickets.fold(0, (sum, ticket) => sum + ticket.subtotal);
+  int get ticketCount =>
+      tickets.fold(0, (sum, ticket) => sum + ticket.quantity);
 
   Map<String, Object> toJson() => {
     'id': id,
@@ -79,4 +97,8 @@ class Booking {
     'tickets': tickets.map((ticket) => ticket.toJson()).toList(),
     'total': total,
   };
+}
+
+class BookingConflict implements Exception {
+  const BookingConflict();
 }

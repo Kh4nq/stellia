@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../design/stellia_style.dart';
 import '../booking/ticket_format.dart';
+import 'admission_editor.dart';
 import 'arena_controls.dart';
 import 'data/venue.dart';
 import 'seat_selection_controller.dart';
@@ -13,7 +14,6 @@ Future<TicketSheetResult?> showTicketSheet(
   SeatSelectionController selection,
 ) async {
   ModalRoute<TicketSheetResult>? locateRoute;
-  final initialExtent = selection.selectedIds.length > 3 ? 0.54 : 0.46;
   final result = await showModalBottomSheet<TicketSheetResult>(
     context: context,
     isScrollControlled: true,
@@ -21,100 +21,100 @@ Future<TicketSheetResult?> showTicketSheet(
     constraints: const BoxConstraints(maxWidth: 480),
     backgroundColor: Colors.transparent,
     barrierColor: const Color(0x87080A17),
-    builder: (context) => DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: initialExtent,
-      minChildSize: 0.27,
-      maxChildSize: 0.68,
-      snap: true,
-      snapSizes: [initialExtent],
-      builder: (context, scrollController) => StelliaSurface(
-        radius: 22,
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF2A233B), Color(0xFF15182B), Color(0xFF141728)],
-          stops: [0, 0.56, 1],
-        ),
-        child: ListenableBuilder(
-          listenable: selection,
-          builder: (context, _) => Column(
-            children: [
-              Expanded(
-                child: ListView(
-                  controller: scrollController,
-                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 4),
-                  children: [
-                    const Center(child: _SheetGrip()),
-                    Row(
+    builder: (context) => LayoutBuilder(
+      builder: (context, constraints) => ListenableBuilder(
+        listenable: selection,
+        builder: (context, _) {
+          final textScale = MediaQuery.textScalerOf(context).scale(12) / 12;
+          final desired = (207 + 78 * selection.lineCount) * textScale;
+          final initial = (desired / constraints.maxHeight).clamp(.29, .66);
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: initial,
+            minChildSize: .26,
+            maxChildSize: .68,
+            snap: true,
+            snapSizes: [initial],
+            builder: (context, scroll) => StelliaSurface(
+              radius: 23,
+              child: Column(
+                children: [
+                  Expanded(
+                    child: ListView(
+                      controller: scroll,
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 5),
                       children: [
-                        Expanded(
-                          child: Text(
-                            'Vé đã chọn',
-                            style: StelliaType.title(36),
+                        const Center(child: StelliaGrip()),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Vé đã chọn',
+                                style: StelliaType.title(33),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Thu gọn vé',
+                              onPressed: () => Navigator.pop(context),
+                              color: StelliaPalette.lavender,
+                              icon: const Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                              ),
+                            ),
+                          ],
+                        ),
+                        _TicketTotals(selection: selection),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: selection.ticketCount == 0
+                                ? null
+                                : selection.clear,
+                            style: TextButton.styleFrom(
+                              foregroundColor: StelliaPalette.pink,
+                              textStyle: const TextStyle(fontSize: 11),
+                            ),
+                            child: const Text('Bỏ chọn tất cả'),
                           ),
                         ),
-                        IconButton(
-                          tooltip: 'Thu gọn vé',
-                          onPressed: () => Navigator.pop(context),
-                          color: StelliaPalette.lavender,
-                          icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                        ..._lines(
+                          context,
+                          selection,
+                          prefix: 'selected',
+                          onLocate: (id) {
+                            locateRoute = ModalRoute.of<TicketSheetResult>(
+                              context,
+                            );
+                            Navigator.pop(context, (
+                              seatId: id,
+                              checkout: false,
+                            ));
+                          },
                         ),
                       ],
                     ),
-                    _TicketTotals(selection: selection),
-                    const SizedBox(height: 4),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: selection.selectedIds.isEmpty
+                  ),
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 11),
+                      child: StelliaAction(
+                        label: 'Tiếp tục đặt vé',
+                        icon: Icons.arrow_forward_rounded,
+                        onPressed: selection.ticketCount == 0
                             ? null
-                            : selection.clear,
-                        style: TextButton.styleFrom(
-                          foregroundColor: StelliaPalette.pink,
-                          textStyle: const TextStyle(fontSize: 11),
-                        ),
-                        child: const Text('Bỏ chọn tất cả'),
+                            : () => Navigator.pop<TicketSheetResult>(context, (
+                                seatId: null,
+                                checkout: true,
+                              )),
                       ),
                     ),
-                    for (final seat in selection.selectedPositions)
-                      _TicketTile(
-                        tileKey: ValueKey('selected-${seat.id}'),
-                        seat: seat,
-                        section: selection.sectionOf(seat.id),
-                        onRemove: () => selection.remove(seat.id),
-                        onLocate: () {
-                          locateRoute = ModalRoute.of<TicketSheetResult>(
-                            context,
-                          );
-                          Navigator.pop(context, (
-                            seatId: seat.id,
-                            checkout: false,
-                          ));
-                        },
-                      ),
-                  ],
-                ),
-              ),
-              SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
-                  child: StelliaAction(
-                    label: 'Tiếp tục đặt vé',
-                    icon: Icons.arrow_forward_rounded,
-                    onPressed: selection.selectedIds.isEmpty
-                        ? null
-                        : () => Navigator.pop<TicketSheetResult>(context, (
-                            seatId: null,
-                            checkout: true,
-                          )),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     ),
   );
@@ -127,12 +127,14 @@ class ArenaTicketPanel extends StatelessWidget {
     required this.selection,
     required this.onLocate,
     required this.compact,
+    required this.category,
     super.key,
   });
 
   final SeatSelectionController selection;
   final ValueChanged<String> onLocate;
   final bool compact;
+  final Widget category;
 
   @override
   Widget build(BuildContext context) => StelliaSurface(
@@ -140,25 +142,23 @@ class ArenaTicketPanel extends StatelessWidget {
       listenable: selection,
       builder: (context, _) => ListView(
         key: const PageStorageKey('arena-ticket-panel'),
-        padding: EdgeInsets.fromLTRB(13, compact ? 11 : 18, 13, 10),
+        padding: EdgeInsets.fromLTRB(13, compact ? 10 : 16, 13, 10),
         children: [
           Text(
             'Hẹn giữa những vì sao',
-            style: StelliaType.title(compact ? 23 : 37),
+            style: StelliaType.title(compact ? 24 : 38),
           ),
-          SizedBox(height: compact ? 9 : 18),
-          if (selection.selectedIds.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          if (!compact || selection.ticketCount == 0) ...[
+            category,
+            const SizedBox(height: 12),
+          ],
+          if (selection.ticketCount > 0) ...[
             const Text('Vé đã chọn', style: StelliaType.caption),
-            const SizedBox(height: 8),
-            for (final seat in selection.selectedPositions)
-              _TicketTile(
-                tileKey: ValueKey('panel-${seat.id}'),
-                seat: seat,
-                section: selection.sectionOf(seat.id),
-                onRemove: () => selection.remove(seat.id),
-                onLocate: () => onLocate(seat.id),
-              ),
-            SizedBox(height: compact ? 6 : 13),
+            const SizedBox(height: 7),
+            ..._lines(context, selection, prefix: 'panel', onLocate: onLocate),
+            const SizedBox(height: 6),
+            if (compact) ...[category, const SizedBox(height: 11)],
           ],
           const ArenaLegend(),
         ],
@@ -166,6 +166,35 @@ class ArenaTicketPanel extends StatelessWidget {
     ),
   );
 }
+
+List<Widget> _lines(
+  BuildContext context,
+  SeatSelectionController selection, {
+  required String prefix,
+  required ValueChanged<String> onLocate,
+}) => [
+  for (final floor in selection.selectedZones)
+    _TicketTile(
+      tileKey: ValueKey('$prefix-${floor.id}'),
+      zone: floor.zone,
+      title: floor.section,
+      details:
+          'Khu đứng tự do · ${selection.quantityFor(floor)} vé × ${formatPrice(floor.zone.price)}\n${formatPrice(selection.quantityFor(floor) * floor.zone.price)}',
+      onRemove: () => selection.remove(floor.id),
+      onLocate: () => onLocate(floor.id),
+      onEdit: () => showAdmissionEditor(context, selection, floor),
+    ),
+  for (final seat in selection.selectedPositions)
+    _TicketTile(
+      tileKey: ValueKey('$prefix-${seat.id}'),
+      zone: seat.zone,
+      title: seat.id,
+      details:
+          '${seat.section} · ${seat.zone.label}\n${formatPrice(seat.zone.price)}',
+      onRemove: () => selection.remove(seat.id),
+      onLocate: () => onLocate(seat.id),
+    ),
+];
 
 class TicketSummary extends StatefulWidget {
   const TicketSummary({
@@ -182,7 +211,7 @@ class TicketSummary extends StatefulWidget {
 }
 
 class _TicketSummaryState extends State<TicketSummary> {
-  double _dragDistance = 0;
+  double _drag = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -191,12 +220,11 @@ class _TicketSummaryState extends State<TicketSummary> {
       listenable: selection,
       builder: (context, _) => GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onVerticalDragStart: (_) => _dragDistance = 0,
-        onVerticalDragUpdate: (event) =>
-            _dragDistance += event.primaryDelta ?? 0,
+        onVerticalDragStart: (_) => _drag = 0,
+        onVerticalDragUpdate: (event) => _drag += event.primaryDelta ?? 0,
         onVerticalDragEnd: (event) {
           if (selection.ready &&
-              (_dragDistance < -24 || (event.primaryVelocity ?? 0) < -100)) {
+              (_drag < -24 || (event.primaryVelocity ?? 0) < -100)) {
             widget.onExpand();
           }
         },
@@ -204,33 +232,40 @@ class _TicketSummaryState extends State<TicketSummary> {
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF242139), Color(0xFF181A2E)],
+            colors: [Color(0xFF302640), Color(0xFF181A2E)],
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(13, 8, 13, 10),
+            padding: const EdgeInsets.fromLTRB(12, 7, 12, 9),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Center(child: _SheetGrip()),
-                const SizedBox(height: 7),
-                const Text('VỊ TRÍ CỦA BẠN', style: StelliaType.caption),
+                const Center(child: StelliaGrip()),
+                const SizedBox(height: 6),
+                const Text('GIỎ VÉ', style: StelliaType.caption),
                 const SizedBox(height: 3),
                 _TicketTotals(selection: selection),
-                const SizedBox(height: 9),
-                if (!selection.ready && !selection.loading)
+                const SizedBox(height: 7),
+                if (!selection.ready && !selection.loading) ...[
+                  Text(
+                    selection.storageError ?? 'Không thể tải vé đã lưu.',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: StelliaPalette.pink,
+                    ),
+                  ),
                   OutlinedButton(
                     onPressed: selection.loadBookings,
                     child: const Text('Thử tải lại vé'),
-                  )
-                else
+                  ),
+                ] else
                   StelliaAction(
-                    onPressed: selection.selectedIds.isEmpty
+                    onPressed: selection.ticketCount == 0
                         ? null
                         : widget.onExpand,
                     icon: Icons.keyboard_arrow_up_rounded,
                     label: selection.loading
                         ? 'Đang tải vé…'
-                        : selection.selectedIds.isEmpty
+                        : selection.ticketCount == 0
                         ? 'Chọn vị trí trên sơ đồ'
                         : 'Xem vé đã chọn',
                   ),
@@ -246,25 +281,29 @@ class _TicketSummaryState extends State<TicketSummary> {
 class _TicketTile extends StatelessWidget {
   const _TicketTile({
     required this.tileKey,
-    required this.seat,
-    required this.section,
+    required this.zone,
+    required this.title,
+    required this.details,
     required this.onRemove,
     required this.onLocate,
+    this.onEdit,
   });
 
   final Key tileKey;
-  final SeatPosition seat;
-  final String section;
+  final SeatZone zone;
+  final String title;
+  final String details;
   final VoidCallback onRemove;
   final VoidCallback onLocate;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 7),
+    padding: const EdgeInsets.only(bottom: 6),
     child: Material(
       color: const Color(0xFF22243C),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(StelliaSurfaceTokens.controlRadius),
         side: const BorderSide(color: StelliaPalette.border),
       ),
       clipBehavior: Clip.antiAlias,
@@ -272,20 +311,21 @@ class _TicketTile extends StatelessWidget {
         key: tileKey,
         onTap: onLocate,
         dense: true,
-        contentPadding: const EdgeInsets.only(left: 10, right: 4),
-        minLeadingWidth: 28,
+        minLeadingWidth: 25,
+        isThreeLine: true,
+        contentPadding: const EdgeInsets.only(left: 10, right: 3),
         leading: DecoratedBox(
           decoration: BoxDecoration(
-            color: zoneColor(seat.zone).withAlpha(28),
+            color: zoneColor(zone).withAlpha(30),
             borderRadius: BorderRadius.circular(8),
           ),
           child: SizedBox.square(
-            dimension: 28,
-            child: Center(child: ZoneGlyph(seat.zone)),
+            dimension: 25,
+            child: Center(child: ZoneGlyph(zone)),
           ),
         ),
         title: Text(
-          seat.id,
+          title,
           style: const TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
@@ -293,18 +333,29 @@ class _TicketTile extends StatelessWidget {
           ),
         ),
         subtitle: Text(
-          '$section · ${seat.zone.label}\n${formatPrice(seat.zone.price)}',
+          details,
           style: const TextStyle(
             fontSize: 10,
             color: StelliaPalette.secondaryText,
           ),
         ),
-        isThreeLine: true,
-        trailing: IconButton(
-          tooltip: 'Bỏ ${seat.id}',
-          icon: const Icon(Icons.close_rounded, size: 17),
-          color: StelliaPalette.pink,
-          onPressed: onRemove,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (onEdit != null)
+              IconButton(
+                tooltip: 'Sửa số lượng $title',
+                onPressed: onEdit,
+                color: StelliaPalette.lavender,
+                icon: const Icon(Icons.edit_outlined, size: 16),
+              ),
+            IconButton(
+              tooltip: 'Bỏ $title',
+              onPressed: onRemove,
+              color: StelliaPalette.pink,
+              icon: const Icon(Icons.close_rounded, size: 17),
+            ),
+          ],
         ),
       ),
     ),
@@ -318,14 +369,14 @@ class _TicketTotals extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final count = selection.selectedIds.length;
+    final count = selection.ticketCount;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Flexible(
           child: Text(
             count == 0
-                ? 'Chưa chọn vị trí'
+                ? 'Chưa chọn vé'
                 : '${count.toString().padLeft(2, '0')} vé đã chọn',
             style: const TextStyle(
               fontSize: 13,
@@ -335,29 +386,18 @@ class _TicketTotals extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 6),
-        Text(
-          formatPrice(selection.totalPrice),
-          style: const TextStyle(
-            color: StelliaPalette.pink,
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
+        Flexible(
+          child: Text(
+            formatPrice(selection.totalPrice),
+            textAlign: TextAlign.end,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: StelliaPalette.pink,
+            ),
           ),
         ),
       ],
     );
   }
-}
-
-class _SheetGrip extends StatelessWidget {
-  const _SheetGrip();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 34,
-    height: 3,
-    decoration: BoxDecoration(
-      color: const Color(0xFF655B7A),
-      borderRadius: BorderRadius.circular(2),
-    ),
-  );
 }

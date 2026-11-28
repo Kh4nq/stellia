@@ -5,14 +5,14 @@ import 'package:flutter/foundation.dart';
 import '../data/venue.dart';
 
 class SeatMapInspection extends ChangeNotifier {
-  SeatPosition? _hovered;
-  SeatPosition? _details;
+  ArenaTarget? _hovered;
+  ArenaTarget? _details;
   Timer? _timer;
 
-  SeatPosition? get hovered => _hovered;
-  SeatPosition? get details => _details;
+  ArenaTarget? get hovered => _hovered;
+  ArenaTarget? get details => _details;
 
-  void hover(SeatPosition? position) {
+  void hover(ArenaTarget? position) {
     if (identical(position, _hovered)) return;
     _timer?.cancel();
     _hovered = position;
@@ -26,7 +26,7 @@ class SeatMapInspection extends ChangeNotifier {
     notifyListeners();
   }
 
-  void showOnTouch(SeatPosition position) {
+  void showOnTouch(ArenaTarget position) {
     _timer?.cancel();
     _hovered = null;
     _details = position;

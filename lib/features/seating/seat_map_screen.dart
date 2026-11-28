@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../design/stellia_style.dart';
 import '../booking/booking_repository.dart';
 import '../booking/booking_screen.dart';
+import 'admission_editor.dart';
 import 'arena_controls.dart';
+import 'category_info.dart';
 import 'data/mock_venue.dart';
 import 'data/venue.dart';
 import 'map/interactive_seat_map.dart';
@@ -29,13 +31,8 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
   );
   final _filter = ValueNotifier<SeatZone?>(null);
   final _mapKey = GlobalKey<InteractiveSeatMapState>();
-  final _zoneCounts = {
-    for (final zone in SeatZone.values)
-      zone: mockVenue.positions
-          .where((position) => position.zone == zone)
-          .length,
-  };
   bool _sheetOpen = false;
+  bool _editorOpen = false;
 
   @override
   void initState() {
@@ -64,6 +61,17 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
     if (seatId == null) return;
     await route.completed;
     if (mounted) await _locate(seatId);
+  }
+
+  Future<void> _editAdmission(AdmissionZone zone) async {
+    if (_editorOpen || !_selection.canEdit(zone)) return;
+    _editorOpen = true;
+    _mapKey.currentState?.dismissInformation();
+    try {
+      await showAdmissionEditor(context, _selection, zone);
+    } finally {
+      _editorOpen = false;
+    }
   }
 
   Future<void> _expand() async {
@@ -104,9 +112,12 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
           builder: (context, constraints) {
             // Android can mount the Flutter view before its first window metrics.
             if (constraints.biggest.isEmpty) return const SizedBox.shrink();
-            return constraints.maxWidth >= 670
-                ? _landscape(constraints)
-                : _portrait();
+            final sidePanel =
+                constraints.maxHeight >= 285 &&
+                (constraints.maxWidth >= 860 ||
+                    constraints.maxWidth >= 670 &&
+                        constraints.maxWidth > constraints.maxHeight);
+            return sidePanel ? _landscape(constraints) : _portrait();
           },
         ),
       ),
@@ -118,6 +129,16 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
     builder: (context, active, _) =>
         ArenaFilters(active: active, onChange: (zone) => _filter.value = zone),
   );
+
+  Widget _category({required bool expanded}) =>
+      ValueListenableBuilder<SeatZone?>(
+        valueListenable: _filter,
+        builder: (context, active, _) => CategoryInfo(
+          selection: _selection,
+          category: active,
+          expanded: expanded,
+        ),
+      );
 
   Widget _arenaFrame({required Widget map}) => StelliaSurface(
     radius: 17,
@@ -144,16 +165,11 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
                 const Expanded(
                   child: Text('Stellia Arena', style: StelliaType.caption),
                 ),
-                ValueListenableBuilder<SeatZone?>(
-                  valueListenable: _filter,
-                  builder: (context, active, _) => Text(
-                    active == null
-                        ? '${mockVenue.positions.length} vị trí'
-                        : '${_zoneCounts[active]} vị trí ${active.label}',
-                    style: const TextStyle(
-                      fontSize: 10,
-                      color: StelliaPalette.secondaryText,
-                    ),
+                Text(
+                  '${mockVenue.capacity} chỗ',
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: StelliaPalette.secondaryText,
                   ),
                 ),
               ],
@@ -165,8 +181,12 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
     ),
   );
 
-  Widget _map() =>
-      InteractiveSeatMap(key: _mapKey, selection: _selection, filter: _filter);
+  Widget _map() => InteractiveSeatMap(
+    key: _mapKey,
+    selection: _selection,
+    filter: _filter,
+    onEditAdmission: _editAdmission,
+  );
 
   Widget _summary() => TicketSummary(selection: _selection, onExpand: _expand);
 
@@ -179,33 +199,57 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final naturalHeight =
-                      math.max(0.0, constraints.maxWidth - 16) /
-                      mockVenue.size.aspectRatio;
-                  final mapHeight = (constraints.maxHeight - 251)
-                      .clamp(math.min(naturalHeight, 285), naturalHeight)
-                      .toDouble();
-                  return SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ArenaHeader(wide: false, onShowTickets: _showTickets),
-                        const SizedBox(height: 13),
-                        _filters(),
-                        const SizedBox(height: 9),
-                        _arenaFrame(
-                          map: SizedBox(height: mapHeight, child: _map()),
-                        ),
-                        const Padding(
-                          padding: EdgeInsets.fromLTRB(3, 9, 0, 13),
-                          child: ArenaLegend(),
-                        ),
-                      ],
+              child: CustomScrollView(
+                key: const PageStorageKey('arena-portrait-scroll'),
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: ValueListenableBuilder<SeatZone?>(
+                      valueListenable: _filter,
+                      builder: (context, active, _) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ArenaHeader(wide: false, onShowTickets: _showTickets),
+                          const SizedBox(height: 13),
+                          _filters(),
+                          const SizedBox(height: 9),
+                          if (active != null) ...[
+                            _category(expanded: false),
+                            const SizedBox(height: 7),
+                          ],
+                        ],
+                      ),
                     ),
-                  );
-                },
+                  ),
+                  SliverLayoutBuilder(
+                    builder: (context, constraints) {
+                      final naturalHeight =
+                          math.max(0.0, constraints.crossAxisExtent - 16) /
+                          mockVenue.size.aspectRatio;
+                      final availableHeight =
+                          constraints.viewportMainAxisExtent -
+                          constraints.precedingScrollExtent -
+                          63;
+                      final frameHeight = availableHeight
+                          .clamp(
+                            math.min(naturalHeight + 32, 300),
+                            naturalHeight + 47,
+                          )
+                          .toDouble();
+                      return SliverToBoxAdapter(
+                        child: SizedBox(
+                          height: frameHeight,
+                          child: _arenaFrame(map: Expanded(child: _map())),
+                        ),
+                      );
+                    },
+                  ),
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(3, 8, 0, 9),
+                      child: ArenaLegend(),
+                    ),
+                  ),
+                ],
               ),
             ),
             _summary(),
@@ -219,7 +263,7 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
     final compact = constraints.maxHeight < 500;
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1100),
+        constraints: const BoxConstraints(maxWidth: 1240),
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             16,
@@ -250,7 +294,7 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
                     ),
                     const SizedBox(width: 12),
                     SizedBox(
-                      width: compact ? 258 : 295,
+                      width: compact ? 268 : 318,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -259,6 +303,7 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
                               selection: _selection,
                               onLocate: _locate,
                               compact: compact,
+                              category: _category(expanded: true),
                             ),
                           ),
                           const SizedBox(height: 8),

@@ -1,8 +1,8 @@
 # Stellia
 
-Stellia is a Flutter concert seating map for **Hẹn giữa những vì sao**. One `CustomPainter` draws 200 positions across Orbit (Standing), Lunar (VIP), and Star (Standard). Filter by category, drag to pan, and pinch or use the mouse wheel to zoom. Tap, hover, or long-press a position for details.
+Stellia is a Flutter ticketing app for **Hẹn giữa những vì sao**. One `CustomPainter` renders a U-shaped arena with 162 interactive objects and a capacity of 320. Choose a quantity in either Orbit standing zone or select a numbered seat on the raised Lunar VIP decks and curved Star grandstands.
 
-Open the ticket sheet to locate, remove, or book selected positions. Landscape shows the selected tickets beside the map. **Vé của tôi** shows simulated reservations saved on the current device or browser origin. Reset View keeps the selected tickets.
+Filter by category for prices and benefits. Drag to pan, pinch or scroll to zoom, and hover or long-press for details. The cart supports editing, removing and locating both ticket types. **Vé của tôi** shows simulated bookings saved on the device or browser origin. Reset View preserves the cart.
 
 ## Run locally
 
@@ -24,6 +24,7 @@ flutter run -d DEVICE_ID
 ```sh
 flutter analyze
 flutter test
+flutter build web
 flutter build apk --debug
 ```
 
@@ -31,12 +32,11 @@ The APK is written to `build/app/outputs/flutter-apk/app-debug.apk`.
 
 ## Source layout
 
-- `lib/features/seating/data/` defines the deterministic venue, position IDs, availability, and world-space geometry.
-- `lib/features/seating/map/` handles camera gestures and caches the architectural drawing and seat shapes. Drawing and hit-testing share the same transform. `viewport = origin + world × scale` and `world = (viewport − origin) ÷ scale`, where scale combines the initial fit and user zoom.
-- `lib/design/` provides shared Stellia styling. Be Vietnam Pro and Cormorant Garamond are bundled with their licenses under `assets/fonts/`.
-- `SeatSelectionController` owns selected IDs, ticket totals, and effective availability. `lib/features/booking/` stores versioned JSON with `shared_preferences` and restores local bookings when the app starts.
-- `test/` covers venue data, transforms, gestures, filtering, ticket-sheet behavior, and booking persistence.
+- `lib/features/seating/data/` defines the venue, stable numbered seat IDs, Orbit inventory and category metadata.
+- `lib/features/seating/map/` caches the architectural drawing and seat shapes. Hit-testing applies the inverse camera transform to the same rotated seat shapes and zone paths used for drawing.
+- `lib/features/booking/` validates mixed bookings and stores versioned JSON with `shared_preferences`. It reads legacy assigned Standing purchases as zone quantities and writes the new format on the next successful checkout.
+- `lib/design/` contains shared visual tokens. The licensed Be Vietnam Pro and Cormorant Garamond fonts are in `assets/fonts/`.
 
 ## AI usage
 
-OpenAI Codex assisted with setup, the Canvas venue and gestures, and the functional ticket and booking flow. For Phase 5A, Codex implemented the arena artwork and responsive ticket panels and corrected a locator layout error found by the rotation test. The student manually accepted the Phase 3 map interactions.
+OpenAI Codex assisted with setup, Canvas geometry and gestures, ticket interactions, local persistence, and regression testing. For Phase 5A, Codex implemented the layered arena artwork, general admission, legacy booking migration and responsive ticket controls. The student manually accepted the Phase 3 map interactions.

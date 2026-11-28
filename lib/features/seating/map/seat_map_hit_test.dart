@@ -3,19 +3,19 @@ import 'dart:ui';
 import '../data/venue.dart';
 import 'seat_map_camera.dart';
 
-SeatPosition? hitTestPosition(
+ArenaTarget? hitTestPosition(
   Venue venue,
   SeatMapTransform transform,
   Offset localPoint,
 ) {
   if (!(Offset.zero & transform.viewport).contains(localPoint)) return null;
   final worldPoint = transform.viewportToWorld(localPoint);
-  SeatPosition? hit;
-  for (final position in venue.positions) {
-    if (!position.contains(worldPoint)) continue;
-    // A malformed layout with overlapping marks has no unambiguous hit here.
+  ArenaTarget? hit;
+  for (final target in venue.targets) {
+    if (!target.contains(worldPoint)) continue;
+    // Malformed overlapping layouts have no unambiguous hit.
     if (hit != null) return null;
-    hit = position;
+    hit = target;
   }
   return hit;
 }

@@ -114,23 +114,31 @@ void main() {
     },
   );
 
-  test(
-    'Default hit-testing follows rounded corners, circles and empty space',
-    () {
-      final transform = camera.transformFor(const Size(440, 423));
-      SeatPosition? hit(Offset world) =>
-          hitTestPosition(venue, transform, transform.worldToViewport(world));
-      expect(hit(seat.bounds.center), same(seat));
-      expect(hit(seat.bounds.centerLeft + const Offset(0.05, 0)), same(seat));
-      expect(hit(seat.bounds.centerLeft - const Offset(0.05, 0)), isNull);
-      expect(hit(seat.bounds.topLeft + const Offset(0.05, 0.05)), isNull);
-      final standing = venue.positions.first;
-      expect(hit(standing.bounds.center), same(standing));
-      expect(hit(standing.bounds.topLeft + const Offset(0.25, 0.25)), isNull);
-      expect(hit(venue.satelliteStage.center), isNull);
-      expect(hitTestPosition(venue, transform, const Offset(10, 150)), isNull);
-    },
-  );
+  test('Default hit-testing follows rotated chair corners, floor polygons and empty space', () {
+    final transform = camera.transformFor(const Size(440, 423));
+    ArenaTarget? hit(Offset world) =>
+        hitTestPosition(venue, transform, transform.worldToViewport(world));
+    final side = venue.byId['STANDARD-A-C03']! as SeatPosition;
+    expect(hit(side.anchor), same(side));
+    expect(
+      hit(side.toWorld(Offset(side.localShape.left + .05, 0))),
+      same(side),
+    );
+    expect(hit(side.toWorld(Offset(side.localShape.left - .05, 0))), isNull);
+    expect(
+      hit(
+        side.toWorld(
+          side.localShape.outerRect.topLeft + const Offset(.05, .05),
+        ),
+      ),
+      isNull,
+    );
+    final standing = venue.admissions.first;
+    expect(hit(standing.anchor), same(standing));
+    expect(hit(standing.bounds.topLeft + const Offset(0.25, 0.25)), isNull);
+    expect(hit(venue.satelliteStage.center), isNull);
+    expect(hitTestPosition(venue, transform, const Offset(10, 150)), isNull);
+  });
 
   test('Hits stay aligned after zoom, subsequent pan, and a second zoom', () {
     final focus = viewport.center(Offset.zero);
@@ -155,5 +163,25 @@ void main() {
 
     camera.moveFocalPoint(viewport, pannedPoint, pannedPoint, scaleBy: 1.35);
     expectSeatAt(pannedPoint);
+  });
+
+  test('Admission and grandstand hit areas survive zoom, pan and a viewport resize', () {
+    for (final size in [viewport, const Size(612, 340)]) {
+      for (final target in [
+        venue.admissions.first,
+        venue.byId['STANDARD-B-C03']!,
+      ]) {
+        camera.setPose(target.anchor, 2.2);
+        final focus = camera.transformFor(size).worldToViewport(target.anchor);
+        camera.moveFocalPoint(size, focus, focus + const Offset(8, -6));
+        final projected = camera
+            .transformFor(size)
+            .worldToViewport(target.anchor);
+        expect(
+          hitTestPosition(venue, camera.transformFor(size), projected),
+          same(target),
+        );
+      }
+    }
   });
 }

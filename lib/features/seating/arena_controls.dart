@@ -133,9 +133,17 @@ class _ZoneFilter extends StatelessWidget {
     selected: active,
     button: true,
     child: AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
+      duration: StelliaSurfaceTokens.transition,
       decoration: BoxDecoration(
-        color: active ? const Color(0xFF423757) : const Color(0xA0191B31),
+        gradient: active
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF584667), Color(0xFF382E4F)],
+              )
+            : null,
+        color: active ? null : const Color(0xA0191B31),
+        boxShadow: active ? const [StelliaSurfaceTokens.shadow] : null,
         border: Border.all(
           color: active ? const Color(0xFFA38CCC) : StelliaPalette.border,
         ),
@@ -199,14 +207,14 @@ class ZoneGlyph extends StatelessWidget {
       child: Center(
         child: Container(
           width: switch (zone) {
-            SeatZone.standing => 7,
+            SeatZone.standing => 12,
             SeatZone.vip => 12,
             SeatZone.standard => 9,
           },
           height: zone == SeatZone.vip ? 8.5 : 7,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(
-              zone == SeatZone.standing ? 7 : zone.seatCorner,
+              zone == SeatZone.vip ? 2.5 : 1.6,
             ),
             gradient: LinearGradient(
               begin: Alignment.topCenter,
@@ -236,10 +244,15 @@ class ArenaLegend extends StatelessWidget {
         spacing: 13,
         runSpacing: 5,
         children: [
-          _LegendItem('Điểm đứng', ZoneGlyph(SeatZone.standing)),
+          _LegendItem('Khu đứng tự do', ZoneGlyph(SeatZone.standing)),
           _LegendItem('Ghế VIP', ZoneGlyph(SeatZone.vip)),
           _LegendItem('Ghế phổ thông', ZoneGlyph(SeatZone.standard)),
         ],
+      ),
+      SizedBox(height: 5),
+      Text(
+        'Orbit · Viền hồng khi chọn, số vé hiển thị theo khu.',
+        style: TextStyle(fontSize: 9.5, color: StelliaPalette.secondaryText),
       ),
       SizedBox(height: 7),
       Wrap(

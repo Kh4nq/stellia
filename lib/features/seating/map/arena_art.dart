@@ -6,269 +6,349 @@ import '../../../design/stellia_style.dart';
 import '../data/venue.dart';
 
 class ArenaArt {
-  ArenaArt(this.venue)
-    : sections = [for (final section in venue.sections) _band(section.band)];
+  ArenaArt(this.venue);
 
   final Venue venue;
-  final List<Path> sections;
 
   ui.Picture record() {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder, Offset.zero & venue.size);
-    _concourse(canvas);
-    _sectionTiers(canvas);
+    _foundation(canvas);
+    _circulation(canvas);
+    for (final deck in venue.decks) {
+      _deck(canvas, deck);
+    }
+    for (final zone in venue.admissions) {
+      _floor(canvas, zone);
+    }
     _stages(canvas);
-    _entry(canvas);
     return recorder.endRecording();
   }
 
-  void _concourse(Canvas canvas) {
-    final rim = Path()
-      ..moveTo(61, 36)
-      ..quadraticBezierTo(180, 14, 299, 36)
-      ..cubicTo(324, 42, 326, 94, 341, 131)
-      ..quadraticBezierTo(357, 172, 357, 222)
-      ..lineTo(357, 339)
-      ..quadraticBezierTo(357, 369, 328, 383)
-      ..quadraticBezierTo(180, 420, 32, 383)
-      ..quadraticBezierTo(3, 369, 3, 339)
-      ..lineTo(3, 222)
-      ..quadraticBezierTo(3, 172, 19, 131)
-      ..cubicTo(34, 94, 36, 42, 61, 36)
+  void _foundation(Canvas canvas) {
+    final outline = Path()
+      ..moveTo(61, 46)
+      ..quadraticBezierTo(180, 17, 299, 46)
+      ..cubicTo(344, 55, 359, 128, 356, 218)
+      ..cubicTo(355, 322, 338, 374, 289, 398)
+      ..quadraticBezierTo(180, 425, 71, 398)
+      ..cubicTo(22, 374, 5, 322, 4, 218)
+      ..cubicTo(1, 128, 16, 55, 61, 46)
       ..close();
-    final shadow = Paint()..color = const Color(0xFF0A0D1B);
-    canvas.drawPath(rim.shift(const Offset(0, 5)), shadow);
     canvas.drawPath(
-      rim,
-      _ramp(rim.getBounds(), const [
-        Color(0xFF322746),
-        Color(0xFF1A1C34),
-        Color(0xFF252B44),
+      outline.shift(const Offset(1, 5)),
+      Paint()..color = const Color(0xFF080A17),
+    );
+    canvas.drawPath(
+      outline,
+      _ramp(outline.getBounds(), const [
+        Color(0xFF342B48),
+        Color(0xFF191D33),
+        Color(0xFF242A43),
       ]),
     );
-    canvas.drawPath(rim, _stroke(const Color(0xFF4B4868), 0.9));
-    final wash = Paint()
-      ..shader = ui.Gradient.radial(const Offset(180, 54), 145, const [
-        Color(0x405B4C90),
-        Color(0x005B4C90),
-      ]);
-    canvas.drawPath(rim, wash);
-
-    final walkways = Path()
-      ..moveTo(18, 260)
-      ..cubicTo(87, 275, 128, 275, 161, 264)
-      ..quadraticBezierTo(180, 256, 199, 264)
-      ..cubicTo(232, 275, 273, 275, 342, 260)
-      ..moveTo(21, 365)
-      ..quadraticBezierTo(180, 405, 339, 365)
-      ..moveTo(90, 281)
-      ..lineTo(90, 366)
-      ..moveTo(269, 281)
-      ..lineTo(269, 366)
-      ..moveTo(180, 271)
-      ..lineTo(180, 388);
-    canvas.drawPath(walkways, _stroke(const Color(0xFF121529), 4));
-    canvas.drawPath(walkways, _stroke(const Color(0xFF45445F), 0.8));
-    final aisleLights = Paint()..color = const Color(0xFFA0A6CA);
-    for (final offset in const [
-      Offset(90, 288),
-      Offset(90, 362),
-      Offset(269, 288),
-      Offset(269, 362),
-      Offset(180, 284),
-      Offset(180, 374),
-      Offset(153, 389),
-      Offset(207, 389),
-      Offset(30, 122),
-      Offset(330, 122),
-      Offset(8, 240),
-      Offset(352, 240),
+    canvas.drawPath(outline, _stroke(const Color(0xFF514A69), 1.35));
+    canvas.drawPath(
+      outline,
+      Paint()
+        ..shader = ui.Gradient.radial(const Offset(142, 65), 206, const [
+          Color(0x445E4A88),
+          Color(0x005E4A88),
+        ]),
+    );
+    final inner = Path()
+      ..moveTo(109, 63)
+      ..quadraticBezierTo(180, 48, 251, 63)
+      ..cubicTo(291, 101, 289, 240, 268, 283)
+      ..quadraticBezierTo(180, 324, 92, 283)
+      ..cubicTo(71, 240, 69, 101, 109, 63)
+      ..close();
+    canvas.drawPath(inner, Paint()..color = const Color(0x6812172B));
+    canvas.drawPath(inner, _stroke(const Color(0x384E6083), 0.8));
+    final starlight = Paint()..color = const Color(0x918D83B2);
+    for (final p in const [
+      Offset(18, 38),
+      Offset(43, 25),
+      Offset(321, 25),
+      Offset(344, 47),
+      Offset(13, 377),
+      Offset(346, 371),
+      Offset(55, 409),
+      Offset(303, 408),
     ]) {
-      canvas.drawCircle(offset, 1, aisleLights);
-    }
-    final stars = Paint()..color = const Color(0x929F91C0);
-    for (final (x, y, radius) in const [
-      (21.0, 38.0, 0.9),
-      (39.0, 22.0, 1.1),
-      (27.0, 60.0, 0.65),
-      (335.0, 31.0, 0.8),
-      (321.0, 18.0, 0.7),
-      (343.0, 55.0, 1.0),
-      (19.0, 393.0, 0.65),
-      (340.0, 401.0, 1.0),
-    ]) {
-      canvas.drawCircle(Offset(x, y), radius, stars);
+      canvas.drawCircle(p, 0.85, starlight);
     }
   }
 
-  void _sectionTiers(Canvas canvas) {
-    for (final (index, section) in venue.sections.indexed) {
-      final path = sections[index];
-      final band = section.band;
-      final accent = switch (section.zone) {
-        SeatZone.standing => StelliaPalette.moonlight,
-        SeatZone.vip => StelliaPalette.lavender,
-        SeatZone.standard => StelliaPalette.silverBlue,
-      };
-      final (top, bottom) = switch (section.zone) {
-        SeatZone.standing => (const Color(0xFF263A53), const Color(0xFF1F2B42)),
-        SeatZone.vip => (const Color(0xFF38334F), const Color(0xFF252640)),
-        SeatZone.standard => (const Color(0xFF292F49), const Color(0xFF22263F)),
-      };
-      final riser = section.zone == SeatZone.standing ? 1.5 : 3.5;
-      canvas.drawPath(
-        path.shift(Offset(0, riser)),
-        Paint()..color = Color.lerp(const Color(0xFF101326), accent, 0.15)!,
-      );
-      canvas.drawPath(path, _ramp(path.getBounds(), [top, bottom]));
-      canvas.drawPath(path, _stroke(accent.withAlpha(103), 0.78));
+  void _circulation(Canvas canvas) {
+    final concourse = Path()
+      ..moveTo(37, 63)
+      ..cubicTo(12, 120, 8, 230, 17, 296)
+      ..cubicTo(27, 365, 72, 392, 171, 388)
+      ..moveTo(323, 63)
+      ..cubicTo(348, 120, 352, 230, 343, 296)
+      ..cubicTo(333, 365, 288, 392, 189, 388);
+    canvas.drawPath(concourse, _stroke(const Color(0xFF101528), 6));
+    canvas.drawPath(concourse, _stroke(const Color(0x6F627697), 0.85));
 
-      final edge = band.edges;
-      final ledge = Path()
-        ..moveTo(edge.left + 6, edge.top + 3)
-        ..quadraticBezierTo(
-          edge.center.dx,
-          edge.top + 2 * band.topBow + 3,
-          edge.right - 6,
-          edge.top + 3,
-        );
-      canvas.drawPath(ledge, _stroke(accent.withAlpha(46), 0.75));
-      if (section.zone != SeatZone.standing) {
-        final lanes = Path();
-        final seats = section.positions;
-        final columns = section.columns;
-        for (var i = columns; i < seats.length; i += columns) {
-          final left = seats[i - columns].bounds.center;
-          final next = seats[i].bounds.center;
-          final railY = (left.dy + next.dy) / 2;
-          lanes
-            ..moveTo(edge.left + 9, railY)
-            ..quadraticBezierTo(
-              edge.center.dx,
-              railY + band.topBow * 1.65,
-              edge.right - 9,
-              railY,
-            );
-        }
-        canvas.drawPath(lanes, _stroke(accent.withAlpha(21), 0.7));
-      }
+    final orbit = Path()
+      ..moveTo(36, 66)
+      ..lineTo(80, 66)
+      ..quadraticBezierTo(95, 66, 96, 83)
+      ..moveTo(324, 66)
+      ..lineTo(280, 66)
+      ..quadraticBezierTo(265, 66, 264, 83);
+    _guide(canvas, orbit, StelliaPalette.moonlight);
+    for (final x in [52.0, 308.0]) {
       _caption(
         canvas,
-        section.label.toUpperCase(),
-        Offset(edge.center.dx, band.topAt(0.5) + 8.5),
-        Color.lerp(accent, StelliaPalette.text, 0.33)!,
-        7.05,
-        spacing: 0.82,
+        'ORBIT ENTRY',
+        Offset(x, 56),
+        StelliaPalette.moonlight,
+        6.1,
+        0.8,
       );
     }
+    final lunar = Path()
+      ..moveTo(180, 396)
+      ..lineTo(180, 300)
+      ..quadraticBezierTo(180, 289, 165, 289)
+      ..lineTo(160, 286)
+      ..moveTo(180, 300)
+      ..quadraticBezierTo(180, 289, 195, 289)
+      ..lineTo(200, 286);
+    _guide(canvas, lunar, StelliaPalette.pink);
+    _caption(
+      canvas,
+      'LUNAR VIP ENTRY',
+      const Offset(180, 407),
+      StelliaPalette.pink,
+      6.8,
+      1.0,
+    );
+    final star = Path()
+      ..moveTo(49, 384)
+      ..cubicTo(19, 365, 16, 325, 17, 298)
+      ..quadraticBezierTo(19, 288, 49, 284)
+      ..moveTo(311, 384)
+      ..cubicTo(341, 365, 344, 325, 343, 298)
+      ..quadraticBezierTo(341, 288, 311, 284);
+    _guide(canvas, star, StelliaPalette.silverBlue);
+    final tread = _stroke(const Color(0x9098AECC), 0.62);
+    for (final x in [43.0, 317.0]) {
+      for (var i = 0; i < 4; i++) {
+        final y = 279.5 + i * 1.6;
+        canvas.drawLine(Offset(x - 3.5, y), Offset(x + 3.5, y), tread);
+      }
+    }
+    for (final x in [53.0, 307.0]) {
+      _caption(
+        canvas,
+        'STAR ENTRY',
+        Offset(x, 391),
+        StelliaPalette.silverBlue,
+        6.2,
+        0.7,
+      );
+    }
+    for (final x in [163.0, 197.0]) {
+      for (var i = 0; i < 4; i++) {
+        final y = 280.5 + i * 1.9;
+        canvas.drawLine(
+          Offset(x - 4, y),
+          Offset(x + 4, y),
+          _stroke(const Color(0xAAAF8DCA), 0.6),
+        );
+      }
+    }
+  }
+
+  void _deck(Canvas canvas, VenueDeck deck) {
+    final vip = deck.zone == SeatZone.vip;
+    final shape = deck.surface;
+    final depth = vip ? const Offset(4, 9) : const Offset(3, 6);
+    final accent = vip ? StelliaPalette.lavender : StelliaPalette.silverBlue;
+    final face = Path()
+      ..addPolygon([
+        ...deck.frontEdge,
+        ...deck.frontEdge.reversed.map((p) => p + depth),
+      ], true);
+    canvas.drawPath(
+      shape.shift(depth + const Offset(2, 2)),
+      Paint()..color = const Color(0xB40A0C1B),
+    );
+    canvas.drawPath(
+      shape.shift(depth),
+      Paint()..color = vip ? const Color(0xFF483154) : const Color(0xFF303E5B),
+    );
+    canvas.drawPath(
+      face,
+      _ramp(
+        face.getBounds(),
+        vip
+            ? const [Color(0xFF65517F), Color(0xFF392843)]
+            : const [Color(0xFF485C78), Color(0xFF202C47)],
+      ),
+    );
+    final bounds = shape.getBounds();
+    canvas.drawPath(
+      shape,
+      _ramp(
+        bounds,
+        vip
+            ? const [Color(0xFF584570), Color(0xFF362844)]
+            : const [Color(0xFF414D6A), Color(0xFF253249)],
+      ),
+    );
+    for (final (index, tier) in deck.tiers.indexed) {
+      canvas.drawPath(
+        tier,
+        Paint()
+          ..color = index.isEven
+              ? const Color(0x15E7DBF5)
+              : const Color(0x22101526),
+      );
+      canvas.drawPath(tier, _stroke(accent.withAlpha(vip ? 69 : 80), 0.48));
+    }
+    canvas.drawPath(shape, _stroke(accent.withAlpha(vip ? 177 : 141), 0.75));
+    final lip = Path()..addPolygon(deck.frontEdge, false);
+    canvas.drawPath(lip, _stroke(accent.withAlpha(202), vip ? 1.15 : 0.9));
+    canvas.drawPath(
+      lip.shift(const Offset(1, 2)),
+      _stroke(accent.withAlpha(70), 0.48),
+    );
+    _caption(
+      canvas,
+      deck.name.toUpperCase(),
+      deck.labelAt,
+      StelliaPalette.text,
+      7.4,
+      1.0,
+    );
+  }
+
+  void _floor(Canvas canvas, AdmissionZone zone) {
+    final area = zone.floor;
+    canvas.drawPath(
+      area,
+      _ramp(zone.bounds, const [Color(0xFF334C69), Color(0xFF20334D)]),
+    );
+    canvas.save();
+    canvas.clipPath(area);
+    final wash = Paint()
+      ..shader = ui.Gradient.radial(
+        zone.anchor - const Offset(14, 26),
+        65,
+        const [Color(0x3E9DC9F5), Color(0x009DC9F5)],
+      );
+    canvas.drawRect(zone.bounds, wash);
+    final grooves = Path();
+    for (var x = zone.bounds.left - 48; x < zone.bounds.right; x += 8) {
+      grooves
+        ..moveTo(x, zone.bounds.bottom)
+        ..lineTo(x + 56, zone.bounds.top);
+    }
+    canvas.drawPath(grooves, _stroke(const Color(0x225A89BE), 0.6));
+    canvas.restore();
+    canvas.drawPath(area, _stroke(const Color(0x9B94C2EA), 0.92));
   }
 
   void _stages(Canvas canvas) {
     final runway = venue.catwalk;
-    final rail = RRect.fromRectAndRadius(runway, const Radius.circular(5));
-    canvas.drawRRect(rail.inflate(2), Paint()..color = const Color(0xFF18172F));
+    final rail = RRect.fromRectAndRadius(runway, const Radius.circular(3));
+    canvas.drawRRect(
+      rail.shift(const Offset(3, 4)),
+      Paint()..color = const Color(0xFF161327),
+    );
+    canvas.drawRRect(
+      rail.shift(const Offset(2, 3.2)),
+      Paint()..color = const Color(0xFF52406A),
+    );
     canvas.drawRRect(
       rail,
-      _ramp(runway, const [Color(0xFF4E426C), Color(0xFF2F2D4C)]),
+      _ramp(runway, const [Color(0xFF715989), Color(0xFF403654)]),
     );
-    canvas.drawRRect(rail, _stroke(const Color(0xFF9C88CE), 1.05));
-    final runLights = Paint()..color = const Color(0xB9F5C2D8);
-    for (var y = runway.top + 13; y < runway.bottom - 15; y += 11) {
-      canvas.drawCircle(Offset(runway.left + 2.7, y), 0.67, runLights);
-      canvas.drawCircle(Offset(runway.right - 2.7, y), 0.67, runLights);
+    canvas.drawRRect(rail, _stroke(const Color(0xE2B09BD6), 0.84));
+    final light = Paint()..color = const Color(0xFFE3B5D1);
+    for (var y = runway.top + 13; y < runway.bottom - 9; y += 8.5) {
+      canvas.drawCircle(Offset(runway.left + 2, y), 0.62, light);
+      canvas.drawCircle(Offset(runway.right - 2, y), 0.62, light);
     }
-
-    final stage = _band(venue.mainStage);
-    final stageRect = stage.getBounds();
+    final edges = venue.mainStage.edges;
+    final stage = _stage(venue.mainStage);
     canvas.drawPath(
-      stage.shift(const Offset(0, 4)),
-      Paint()..color = const Color(0xFF4A3868),
+      stage.shift(const Offset(3, 8)),
+      Paint()..color = const Color(0xFF151023),
+    );
+    canvas.drawPath(
+      stage.shift(const Offset(2, 5.5)),
+      Paint()..color = const Color(0xFF5A4172),
     );
     canvas.drawPath(
       stage,
-      _ramp(stageRect, const [
-        Color(0xFFB3A3E7),
-        Color(0xFFE3BFD9),
-        Color(0xFF9983CA),
+      _ramp(stage.getBounds(), const [
+        Color(0xFFBDA9E7),
+        Color(0xFFE8C9E2),
+        Color(0xFF8D73B7),
       ]),
     );
-    canvas.drawPath(stage, _stroke(const Color(0xFFF3D8ED), 1.05));
-    final edges = venue.mainStage.edges;
-    final apron = Path()
-      ..moveTo(edges.left + 23, edges.bottom - 3)
+    canvas.drawPath(stage, _stroke(const Color(0xFFF8DBEA), 1.05));
+    final front = Path()
+      ..moveTo(edges.left + 24, edges.bottom - 1)
       ..quadraticBezierTo(
         edges.center.dx,
-        edges.bottom + 14,
-        edges.right - 23,
-        edges.bottom - 3,
+        edges.bottom + 13,
+        edges.right - 24,
+        edges.bottom - 1,
       );
-    canvas.drawPath(apron, _stroke(const Color(0x91FFECFA), 1.05));
-    final light = Paint()..color = const Color(0xFFFFE2EE);
-    for (final x in [edges.left + 33, edges.right - 33]) {
-      canvas.drawCircle(Offset(x, edges.center.dy), 1.5, light);
-      canvas.drawCircle(
-        Offset(x + (x < edges.center.dx ? 6 : -6), edges.center.dy),
-        0.85,
-        light,
-      );
-    }
+    canvas.drawPath(front, _stroke(const Color(0xD3FFEDF8), 1.1));
+    canvas.drawPath(
+      front.shift(const Offset(1, 3.6)),
+      _stroke(const Color(0x9AB899DC), 0.8),
+    );
     _caption(
       canvas,
       'SÂN KHẤU CHÍNH',
-      const Offset(180, 34),
+      const Offset(180, 35),
       StelliaPalette.ink,
-      9.2,
-      spacing: 1.55,
+      9.25,
+      1.42,
     );
-
-    final starBounds = venue.satelliteStage;
-    final center = starBounds.center;
-    final dock = Rect.fromCircle(
-      center: center,
-      radius: starBounds.width / 2 + 4,
+    for (final x in [91.0, 269.0]) {
+      canvas.drawCircle(Offset(x, 35), 1.24, light);
+      canvas.drawCircle(Offset(x + (x < 180 ? 5 : -5), 35), 0.64, light);
+    }
+    final bounds = venue.satelliteStage;
+    final star = _star(bounds);
+    final dock = Rect.fromCircle(center: bounds.center, radius: 21);
+    canvas.drawOval(
+      dock.shift(const Offset(1, 4)),
+      Paint()..color = const Color(0xFF141426),
     );
-    canvas.drawOval(dock, Paint()..color = const Color(0xFF25223B));
-    canvas.drawOval(dock, _stroke(const Color(0xFF6A577E), 0.85));
-    final star = _star(starBounds);
+    canvas.drawOval(
+      dock,
+      _ramp(dock, const [Color(0xFF403550), Color(0xFF282539)]),
+    );
+    canvas.drawOval(dock, _stroke(const Color(0xFF887393), 0.75));
     canvas.drawPath(
-      star.shift(const Offset(0, 2.5)),
-      Paint()..color = const Color(0xFF715287),
+      star.shift(const Offset(1.5, 3.7)),
+      Paint()..color = const Color(0xFF745184),
     );
     canvas.drawPath(
       star,
-      _ramp(starBounds, const [Color(0xFFF5D8E7), Color(0xFFAC95E2)]),
+      _ramp(bounds, const [Color(0xFFFFE0EA), Color(0xFFB68FD9)]),
     );
-    canvas.drawPath(star, _stroke(const Color(0xFFFFE0EF), 1.0));
+    canvas.drawPath(star, _stroke(const Color(0xFFFDE2EE), 0.9));
     canvas.drawPath(
-      _star(Rect.fromCircle(center: center, radius: 8.5)),
-      _stroke(const Color(0xADF9EEFF), 0.7),
-    );
-    _caption(
-      canvas,
-      'SÂN KHẤU SAO',
-      center + const Offset(0, 33),
-      StelliaPalette.secondaryText,
-      6.1,
-      spacing: 0.66,
+      _star(Rect.fromCircle(center: bounds.center, radius: 7)),
+      _stroke(const Color(0xCAF9EAFF), 0.6),
     );
   }
+}
 
-  void _entry(Canvas canvas) {
-    final entrance = venue.entrance;
-    final gate = Path()
-      ..moveTo(entrance.dx - 6, entrance.dy - 10)
-      ..lineTo(entrance.dx, entrance.dy - 14)
-      ..lineTo(entrance.dx + 6, entrance.dy - 10);
-    canvas.drawPath(gate, _stroke(StelliaPalette.owned, 1.25));
-    _caption(
-      canvas,
-      'LỐI VÀO',
-      entrance,
-      StelliaPalette.secondaryText,
-      7.0,
-      spacing: 1.8,
-    );
-  }
+void _guide(Canvas canvas, Path path, Color color) {
+  canvas.drawPath(path, _stroke(const Color(0xFF101529), 4));
+  canvas.drawPath(path, _stroke(color.withAlpha(130), 0.8));
 }
 
 Paint _ramp(Rect rect, List<Color> colors) =>
@@ -287,22 +367,17 @@ Paint _stroke(Color color, double width) => Paint()
   ..strokeCap = StrokeCap.round
   ..strokeJoin = StrokeJoin.round;
 
-Path _band(CurvedBand band) {
-  final edge = band.edges;
+Path _stage(CurvedBand stage) {
+  final r = stage.edges;
   return Path()
-    ..moveTo(edge.left, edge.top)
+    ..moveTo(r.left, r.top)
+    ..quadraticBezierTo(r.center.dx, r.top + 2 * stage.topBow, r.right, r.top)
+    ..lineTo(r.right - stage.bottomInset, r.bottom)
     ..quadraticBezierTo(
-      edge.center.dx,
-      edge.top + 2 * band.topBow,
-      edge.right,
-      edge.top,
-    )
-    ..lineTo(edge.right - band.bottomInset, edge.bottom)
-    ..quadraticBezierTo(
-      edge.center.dx,
-      edge.bottom + 2 * band.bottomBow,
-      edge.left + band.bottomInset,
-      edge.bottom,
+      r.center.dx,
+      r.bottom + 2 * stage.bottomBow,
+      r.left + stage.bottomInset,
+      r.bottom,
     )
     ..close();
 }
@@ -321,15 +396,15 @@ Path _star(Rect r) {
 
 void _caption(
   Canvas canvas,
-  String value,
+  String text,
   Offset point,
   Color color,
-  double size, {
-  required double spacing,
-}) {
-  final painter = TextPainter(
+  double size,
+  double spacing,
+) {
+  final label = TextPainter(
     text: TextSpan(
-      text: value,
+      text: text,
       style: TextStyle(
         color: color,
         fontFamily: StelliaType.sans,
@@ -340,6 +415,6 @@ void _caption(
     ),
     textDirection: TextDirection.ltr,
   )..layout();
-  painter.paint(canvas, point - Offset(painter.width, painter.height) / 2);
-  painter.dispose();
+  label.paint(canvas, point - Offset(label.width, label.height) / 2);
+  label.dispose();
 }

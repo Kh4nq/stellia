@@ -3,50 +3,55 @@ import 'package:stellia/features/seating/data/mock_venue.dart';
 import 'package:stellia/features/seating/data/venue.dart';
 
 void main() {
-  test('Venue has 200 positions across the eight V3 sections', () {
+  test('The U arena has 162 targets, eight sections and 320 admissions', () {
     final venue = buildMockVenue();
-
-    expect(venue.positions, hasLength(200));
-    expect(
-      venue.sections.map((section) => section.positions.length),
-      orderedEquals([20, 20, 30, 30, 25, 25, 25, 25]),
-    );
-    expect(
-      venue.positions.where((position) => position.zone == SeatZone.standing),
-      hasLength(40),
-    );
-    expect(
-      venue.positions.where((position) => position.zone == SeatZone.vip),
-      hasLength(60),
-    );
-    expect(
-      venue.positions.where((position) => position.zone == SeatZone.standard),
-      hasLength(100),
-    );
+    expect(venue.targets, hasLength(162));
+    expect(venue.capacity, 320);
+    expect(venue.admissions.map((floor) => floor.capacity), [80, 80]);
+    expect(venue.capacityFor(SeatZone.vip), 60);
+    expect(venue.capacityFor(SeatZone.standard), 100);
+    expect(venue.decks.map((deck) => deck.seats.length), [
+      30,
+      30,
+      25,
+      25,
+      25,
+      25,
+    ]);
     expect(
       venue.positions.map((position) => position.availability).toSet(),
       unorderedEquals(SeatAvailability.values),
     );
   });
 
-  test('Position IDs, availability, and world bounds are deterministic', () {
+  test('All numbered IDs and world poses are deterministic and unique', () {
     final venue = buildMockVenue();
-    final ids = venue.positions.map((position) => position.id).toSet();
-    expect(ids, hasLength(200));
-    expect(ids, containsAll(['VIP-A-B02', 'VIP-A-B03']));
-
-    Iterable<Object> snapshot(Venue layout) => layout.positions.map(
-      (position) =>
-          (position.id, position.zone, position.bounds, position.availability),
+    final expected = {
+      for (final (prefix, sections, columns) in [
+        ('VIP', 'AB', 6),
+        ('STANDARD', 'ABCD', 5),
+      ])
+        for (final section in sections.split(''))
+          for (final row in 'ABCDE'.split(''))
+            for (var col = 1; col <= columns; col++)
+              '$prefix-$section-${row}0$col',
+    };
+    expect(venue.positions.map((seat) => seat.id).toSet(), expected);
+    expect(venue.byId, hasLength(162));
+    Iterable<Object> snapshot(Venue input) => input.positions.map(
+      (seat) =>
+          (seat.id, seat.zone, seat.bounds, seat.angle, seat.availability),
     );
     expect(snapshot(venue), orderedEquals(snapshot(buildMockVenue())));
   });
 
-  test('Orbit markers and the two chair shapes share their hit geometry', () {
+  test('Orbit polygons and rotated Star seats share visible hit geometry', () {
     final venue = buildMockVenue();
-    expect(venue.sections.map((section) => section.label.split(' · ').first), [
+    expect(venue.admissions.map((floor) => floor.section), [
       'Orbit A',
       'Orbit B',
+    ]);
+    expect(venue.decks.map((deck) => deck.name), [
       'Lunar A',
       'Lunar B',
       'Star A',
@@ -54,76 +59,94 @@ void main() {
       'Star C',
       'Star D',
     ]);
-    final orbit = venue.sections[0].positions.first;
-    final lunar = venue.sections[2].positions.first;
-    final star = venue.sections[4].positions.first;
-    expect(orbit.roundedBounds, isNull);
-    expect(orbit.bounds.width, orbit.bounds.height);
-    expect(lunar.bounds.width, greaterThan(star.bounds.width));
+    final left = venue.decks[2];
+    final right = venue.decks[3];
+    expect(left.labelAt.dx, lessThan(70));
+    expect(right.labelAt.dx, greaterThan(290));
+    expect(venue.decks[4].labelAt.dy, greaterThan(290));
+    expect(venue.decks[5].labelAt.dy, greaterThan(290));
+    expect(left.seats[0].angle.abs(), greaterThan(1));
+    expect(left.seats[0].angle, isNot(left.seats[4].angle));
+    expect(left.seats[0].angle, closeTo(-right.seats[0].angle, 0.001));
     expect(
-      lunar.roundedBounds!.tlRadiusX,
-      greaterThan(star.roundedBounds!.tlRadiusX),
+      venue.decks[0].seats.first.localShape.width,
+      greaterThan(left.seats.first.localShape.width),
     );
-    for (final seat in [orbit, lunar, star]) {
-      expect(seat.contains(seat.bounds.center), isTrue);
+    for (final floor in venue.admissions) {
+      expect(floor.contains(floor.anchor), isTrue);
       expect(
-        seat.contains(seat.bounds.topLeft + const Offset(0.1, 0.1)),
+        floor.contains(floor.bounds.topLeft + const Offset(.2, .2)),
+        isFalse,
+      );
+    }
+    for (final seat in venue.positions) {
+      expect(seat.contains(seat.anchor), isTrue);
+      expect(
+        seat.contains(seat.toWorld(Offset(seat.localShape.left + .3, 0))),
+        isTrue,
+      );
+      expect(
+        seat.contains(
+          seat.toWorld(
+            seat.localShape.outerRect.topLeft + const Offset(.1, .1),
+          ),
+        ),
         isFalse,
       );
     }
   });
 
-  test('Position geometry fits curved sections and leaves clear aisles', () {
-    final venue = buildMockVenue();
-    final venueBounds = Offset.zero & venue.size;
-
-    for (final section in venue.sections) {
-      final band = section.band;
-      expect(band.topAt(0.5), greaterThan(band.topAt(0)));
-      for (final position in section.positions) {
-        final bounds = position.bounds;
-        final left = (bounds.left - band.edges.left) / band.edges.width;
-        final right = (bounds.right - band.edges.left) / band.edges.width;
-        expect(left, greaterThan(0), reason: position.id);
-        expect(right, lessThan(1), reason: position.id);
-        expect(bounds.top, greaterThan(band.topAt(left)), reason: position.id);
-        expect(bounds.top, greaterThan(band.topAt(right)), reason: position.id);
-        expect(
-          bounds.bottom,
-          lessThan(band.bottomAt(left)),
-          reason: position.id,
-        );
-        expect(
-          bounds.bottom,
-          lessThan(band.bottomAt(right)),
-          reason: position.id,
-        );
-        expect(
-          venueBounds.contains(bounds.topLeft),
-          isTrue,
-          reason: position.id,
-        );
-        expect(
-          venueBounds.contains(bounds.bottomRight),
-          isTrue,
-          reason: position.id,
-        );
-        expect(bounds.overlaps(venue.catwalk), isFalse, reason: position.id);
-        expect(
-          bounds.overlaps(venue.satelliteStage),
-          isFalse,
-          reason: position.id,
-        );
+  test(
+    'Interactive targets do not overlap and seats remain on their decks',
+    () {
+      final venue = buildMockVenue();
+      final arena = Offset.zero & venue.size;
+      for (final deck in venue.decks) {
+        for (final seat in deck.seats) {
+          expect(deck.surface.contains(seat.anchor), isTrue, reason: seat.id);
+          for (final corner in [
+            seat.localShape.outerRect.topLeft,
+            seat.localShape.outerRect.topRight,
+            seat.localShape.outerRect.bottomLeft,
+            seat.localShape.outerRect.bottomRight,
+          ]) {
+            expect(
+              deck.surface.contains(seat.toWorld(corner)),
+              isTrue,
+              reason: seat.id,
+            );
+          }
+        }
       }
-    }
-
-    final positions = venue.positions;
-    for (var index = 0; index < positions.length; index++) {
-      final position = positions[index];
-      final overlaps = positions
-          .skip(index + 1)
-          .any((other) => position.bounds.overlaps(other.bounds));
-      expect(overlaps, isFalse, reason: position.id);
-    }
-  });
+      for (final (index, target) in venue.targets.indexed) {
+        expect(
+          arena.contains(target.bounds.topLeft),
+          isTrue,
+          reason: target.id,
+        );
+        expect(
+          arena.contains(target.bounds.bottomRight),
+          isTrue,
+          reason: target.id,
+        );
+        expect(
+          target.bounds.overlaps(venue.catwalk),
+          isFalse,
+          reason: target.id,
+        );
+        expect(
+          target.bounds.overlaps(venue.satelliteStage),
+          isFalse,
+          reason: target.id,
+        );
+        for (final other in venue.targets.skip(index + 1)) {
+          expect(
+            target.bounds.overlaps(other.bounds),
+            isFalse,
+            reason: '${target.id} / ${other.id}',
+          );
+        }
+      }
+    },
+  );
 }

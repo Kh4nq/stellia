@@ -17,19 +17,47 @@ class SeatInfoBubble extends StatelessWidget {
     super.key,
   });
 
-  final SeatPosition position;
+  final ArenaTarget position;
   final SeatSelectionController selection;
   final Rect viewport;
   final Rect seat;
 
   @override
   Widget build(BuildContext context) {
-    final status = switch (selection.availabilityOf(position)) {
-      SeatAvailability.locked => 'Bị khóa',
-      SeatAvailability.booked =>
-        selection.isPurchased(position.id) ? 'Đã đặt · Vé của bạn' : 'Đã đặt',
-      SeatAvailability.available =>
-        selection.selectedIds.contains(position.id) ? 'Đang chọn' : 'Còn trống',
+    final (title, category, status, note) = switch (position) {
+      final SeatPosition chair => (
+        chair.id,
+        '${chair.section} · ${chair.zone.label}',
+        switch (selection.availabilityOf(chair)) {
+          SeatAvailability.locked => 'Bị khóa',
+          SeatAvailability.booked =>
+            selection.isPurchased(chair.id) ? 'Đã đặt · Vé của bạn' : 'Đã đặt',
+          SeatAvailability.available =>
+            selection.selectedIds.contains(chair.id)
+                ? 'Đang chọn'
+                : 'Còn trống',
+        },
+        null,
+      ),
+      final AdmissionZone zone => (
+        zone.section,
+        'Khu đứng tự do · ${zone.zone.entrance}',
+        !selection.ready
+            ? 'Chưa tải vé'
+            : zone.locked
+            ? 'Bị khóa'
+            : selection.remaining(zone) == 0
+            ? (selection.quantityFor(zone) > 0
+                  ? 'Đã chọn hết vé còn lại'
+                  : 'Hết vé')
+            : '${selection.remaining(zone)} / ${zone.capacity} vé còn',
+        [
+          if (selection.quantityFor(zone) > 0)
+            '${selection.quantityFor(zone)} vé đang chọn',
+          if (selection.ownedQuantity(zone) > 0)
+            '${selection.ownedQuantity(zone)} vé của bạn',
+        ].join(' · '),
+      ),
     };
     return _SeatInfoLayout(
       viewport: viewport,
@@ -55,21 +83,24 @@ class SeatInfoBubble extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        position.id,
+                        title,
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      Text(
-                        '${selection.sectionOf(position.id)} · ${position.zone.label}',
-                      ),
+                      Text(category),
                       Text(
                         '${formatPrice(position.zone.price)} · $status',
                         style: const TextStyle(
                           color: StelliaPalette.secondaryText,
                         ),
                       ),
+                      if (note != null && note.isNotEmpty)
+                        Text(
+                          note,
+                          style: const TextStyle(color: StelliaPalette.owned),
+                        ),
                     ],
                   ),
                 ),

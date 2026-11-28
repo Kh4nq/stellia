@@ -19,11 +19,13 @@ class InteractiveSeatMap extends StatefulWidget {
   const InteractiveSeatMap({
     required this.selection,
     required this.filter,
+    required this.onEditAdmission,
     super.key,
   });
 
   final SeatSelectionController selection;
   final ValueListenable<SeatZone?> filter;
+  final ValueChanged<AdmissionZone> onEditAdmission;
 
   @override
   InteractiveSeatMapState createState() => InteractiveSeatMapState();
@@ -62,7 +64,7 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
   bool _longPressRecognized = false;
   Timer? _longPress;
   Timer? _locatorTimer;
-  SeatPosition? _pendingLocate;
+  ArenaTarget? _pendingLocate;
   ScrollPosition? _pageScroll;
   Size _viewport = Size.zero;
   Size _screenSize = Size.zero;
@@ -111,7 +113,7 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
   }
 
   void locate(String id) {
-    final position = widget.selection.positionById(id);
+    final position = widget.selection.targetById(id);
     if (_viewport.isEmpty || position == null) return;
     dismissInformation();
     _pendingLocate = position;
@@ -136,7 +138,7 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
     _locatedId.value = null;
   }
 
-  Rect _seatInViewport(SeatPosition position, Size viewport) {
+  Rect _seatInViewport(ArenaTarget position, Size viewport) {
     final transform = _camera.transformFor(viewport);
     return Rect.fromPoints(
       transform.worldToViewport(position.bounds.topLeft),
@@ -167,13 +169,15 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
     if (position == null) return;
     final page = _pageViewport();
     final visible = page.intersect(Offset.zero & _viewport);
-    final target = _seatInViewport(position, _viewport);
+    final target = _camera
+        .transformFor(_viewport)
+        .worldToViewport(position.anchor);
     final scroll = _pageScroll;
     if (canReveal &&
-        !visible.contains(target.center) &&
+        !visible.contains(target) &&
         scroll != null &&
         scroll.hasContentDimensions) {
-      final offset = (scroll.pixels + target.center.dy - page.center.dy).clamp(
+      final offset = (scroll.pixels + target.dy - page.center.dy).clamp(
         scroll.minScrollExtent,
         scroll.maxScrollExtent,
       );
@@ -186,20 +190,20 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
       return;
     }
     _pendingLocate = null;
-    if (!visible.contains(target.center)) return;
+    if (!visible.contains(target)) return;
     _locatorOpacity.value = 1;
     _locatedId.value = position.id;
     _pulse.forward(from: 0);
     _locatorTimer = Timer(const Duration(seconds: 3), _locatorOpacity.reverse);
   }
 
-  SeatPosition? _positionAt(Size viewport, Offset local) => hitTestPosition(
+  ArenaTarget? _positionAt(Size viewport, Offset local) => hitTestPosition(
     widget.selection.venue,
     _camera.transformFor(viewport),
     local,
   );
 
-  bool _matchesFilter(SeatPosition position) =>
+  bool _matchesFilter(ArenaTarget position) =>
       widget.filter.value == null || widget.filter.value == position.zone;
 
   void _hoverAt(Offset local, Size viewport) {
@@ -279,7 +283,17 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
 
     final position = _positionAt(viewport, event.localPosition);
     if (position == null) return;
-    if (_matchesFilter(position)) widget.selection.toggle(position.id);
+    if (_matchesFilter(position)) {
+      switch (position) {
+        case final AdmissionZone zone when widget.selection.canEdit(zone):
+          widget.onEditAdmission(zone);
+          return;
+        case final SeatPosition seat:
+          widget.selection.toggle(seat.id);
+        default:
+          break;
+      }
+    }
     if (event.kind == PointerDeviceKind.mouse) {
       _hoverAt(event.localPosition, viewport);
     } else {
@@ -362,11 +376,16 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
         );
         if (!_viewport.isEmpty &&
             (_viewport != viewport || _screenSize != screenSize)) {
-          _viewportRelayout = true;
+          final screenChanged = _screenSize != screenSize;
+          _viewportRelayout = screenChanged;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
             _viewportRelayout = false;
-            dismissInformation();
+            if (screenChanged) {
+              dismissInformation();
+            } else {
+              _inspection.clearHover();
+            }
           });
         }
         _viewport = viewport;
@@ -377,7 +396,8 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
             fit: StackFit.expand,
             children: [
               Semantics(
-                label: 'Sơ đồ Stellia Arena, ${venue.positions.length} vị trí',
+                label:
+                    'Sơ đồ Stellia Arena, ${venue.targets.length} đối tượng đặt vé',
                 image: true,
                 child: ListenableBuilder(
                   listenable: _inspectionChanges,
@@ -386,7 +406,14 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
                     final canTap =
                         hovered != null &&
                         _matchesFilter(hovered) &&
-                        widget.selection.canSelect(hovered);
+                        switch (hovered) {
+                          final SeatPosition seat => widget.selection.canSelect(
+                            seat,
+                          ),
+                          final AdmissionZone zone => widget.selection.canEdit(
+                            zone,
+                          ),
+                        };
                     return MouseRegion(
                       cursor: canTap
                           ? SystemMouseCursors.click
@@ -470,7 +497,7 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
                     final locatedId = _locatedId.value;
                     final position = locatedId == null
                         ? _inspection.details
-                        : widget.selection.positionById(locatedId);
+                        : widget.selection.targetById(locatedId);
                     if (position == null) return const SizedBox.shrink();
                     final visible = _pageViewport().intersect(
                       Offset.zero & viewport,

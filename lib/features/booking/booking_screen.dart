@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../seating/seat_selection_controller.dart';
 import 'booking.dart';
-import 'booking_repository.dart';
 import 'ticket_format.dart';
 
 Future<Booking?> showBookingConfirmation(
@@ -41,7 +40,7 @@ class _BookingConfirmationState extends State<_BookingConfirmation> {
       setState(() {
         _submitting = false;
         _error = error is BookingConflict
-            ? 'Một vị trí không còn khả dụng.'
+            ? 'Số vé còn lại đã thay đổi. Hãy kiểm tra lại giỏ vé.'
             : 'Không thể lưu vé. Vui lòng thử lại.';
       });
     }
@@ -58,11 +57,11 @@ class _BookingConfirmationState extends State<_BookingConfirmation> {
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (final position in selection.selectedPositions)
+            for (final ticket in selection.pendingTickets)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Text(
-                  '${position.id} · ${position.zone.label}\n${formatPrice(position.zone.price)}',
+                  '${_title(ticket, selection)}\n${_details(ticket)}',
                 ),
               ),
             Text(
@@ -103,7 +102,7 @@ Future<bool?> showBookingSuccess(
     icon: const Icon(Icons.check_circle_outline),
     title: const Text('Đặt vé thành công'),
     content: Text(
-      '${booking.id}\n${booking.tickets.length} vé · ${formatPrice(booking.total)}',
+      '${booking.id}\n${booking.ticketCount} vé · ${formatPrice(booking.total)}',
     ),
     actions: [
       TextButton(
@@ -149,16 +148,19 @@ class MyTicketsScreen extends StatelessWidget {
                                 '${booking.id}\n${formatBookingTime(booking.timestamp)} · ${formatPrice(booking.total)}',
                               ),
                             ),
-                            for (final ticket in booking.tickets)
+                            for (final (index, ticket)
+                                in booking.tickets.indexed)
                               ListTile(
-                                key: ValueKey('purchased-${ticket.seatId}'),
-                                title: Text(ticket.seatId),
-                                subtitle: Text(
-                                  '${ticket.zone.label} · ${formatPrice(ticket.price)}',
-                                ),
+                                key: ticket is NumberedTicket
+                                    ? ValueKey('purchased-${ticket.targetId}')
+                                    : ValueKey(
+                                        'purchased-${ticket.targetId}-${booking.id}-$index',
+                                      ),
+                                title: Text(_title(ticket, selection)),
+                                subtitle: Text(_details(ticket)),
                                 trailing: const Icon(Icons.my_location),
                                 onTap: () =>
-                                    Navigator.pop(context, ticket.seatId),
+                                    Navigator.pop(context, ticket.targetId),
                               ),
                           ],
                         ),
@@ -170,3 +172,15 @@ class MyTicketsScreen extends StatelessWidget {
     );
   }
 }
+
+String _title(BookingTicket ticket, SeatSelectionController selection) =>
+    switch (ticket) {
+      NumberedTicket() => ticket.targetId,
+      AdmissionTicket() => selection.sectionOf(ticket.targetId),
+    };
+
+String _details(BookingTicket ticket) => switch (ticket) {
+  NumberedTicket() => '${ticket.zone.label} · ${formatPrice(ticket.price)}',
+  AdmissionTicket() =>
+    'Khu đứng tự do · ${ticket.quantity} vé × ${formatPrice(ticket.price)}\n${formatPrice(ticket.subtotal)}',
+};
