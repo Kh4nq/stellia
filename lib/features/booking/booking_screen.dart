@@ -123,53 +123,79 @@ class MyTicketsScreen extends StatelessWidget {
   final SeatSelectionController selection;
 
   @override
-  Widget build(BuildContext context) {
-    final bookings = selection.bookings;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Vé của tôi')),
-      body: bookings.isEmpty
-          ? const Center(child: Text('Bạn chưa có vé nào'))
-          : Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    for (final booking in bookings.reversed)
-                      Card(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                              child: Text(
-                                '${booking.id}\n${formatBookingTime(booking.timestamp)} · ${formatPrice(booking.total)}',
-                              ),
-                            ),
-                            for (final (index, ticket)
-                                in booking.tickets.indexed)
-                              ListTile(
-                                key: ticket is NumberedTicket
-                                    ? ValueKey('purchased-${ticket.targetId}')
-                                    : ValueKey(
-                                        'purchased-${ticket.targetId}-${booking.id}-$index',
-                                      ),
-                                title: Text(_title(ticket, selection)),
-                                subtitle: Text(_details(ticket)),
-                                trailing: const Icon(Icons.my_location),
-                                onTap: () =>
-                                    Navigator.pop(context, ticket.targetId),
-                              ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Vé của tôi')),
+    body: ListenableBuilder(
+      listenable: selection,
+      builder: (context, _) {
+        if (selection.loading) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (selection.storageError case final String error) {
+          return Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(error, textAlign: TextAlign.center),
+                  TextButton(
+                    onPressed: selection.loadBookings,
+                    child: const Text('Thử lại'),
+                  ),
+                ],
               ),
             ),
-    );
+          );
+        }
+        return _history(context);
+      },
+    ),
+  );
+
+  Widget _history(BuildContext context) {
+    final bookings = selection.bookings;
+    return bookings.isEmpty
+        ? const Center(child: Text('Bạn chưa có vé nào'))
+        : Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  for (final booking in bookings.reversed)
+                    Card(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                            child: Text(
+                              '${booking.id}\n${formatBookingTime(booking.timestamp)} · ${formatPrice(booking.total)}',
+                            ),
+                          ),
+                          for (final (index, ticket) in booking.tickets.indexed)
+                            ListTile(
+                              key: ticket is NumberedTicket
+                                  ? ValueKey('purchased-${ticket.targetId}')
+                                  : ValueKey(
+                                      'purchased-${ticket.targetId}-${booking.id}-$index',
+                                    ),
+                              title: Text(_title(ticket, selection)),
+                              subtitle: Text(_details(ticket)),
+                              trailing: const Icon(Icons.my_location),
+                              onTap: () =>
+                                  Navigator.pop(context, ticket.targetId),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
   }
 }
 

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@color/stellia_midnight</item>
+        <item name="android:windowSplashScreenBackground">@color/stellia_midnight</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/stellia_launch_mark</item>
+    </style>
+</resources>

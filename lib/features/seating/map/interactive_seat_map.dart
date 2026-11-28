@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/stellia_style.dart';
 import '../data/venue.dart';
 import '../seat_selection_controller.dart';
+import '../../event/stellia_event.dart';
 import 'seat_info_bubble.dart';
 import 'seat_map_camera.dart';
 import 'seat_map_hit_test.dart';
@@ -397,7 +398,7 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
             children: [
               Semantics(
                 label:
-                    'Sơ đồ Stellia Arena, ${venue.targets.length} đối tượng đặt vé',
+                    'Sơ đồ ${StelliaEvent.venue}, ${venue.targets.length} đối tượng đặt vé',
                 image: true,
                 child: ListenableBuilder(
                   listenable: _inspectionChanges,

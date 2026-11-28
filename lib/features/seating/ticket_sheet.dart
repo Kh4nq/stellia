@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/stellia_style.dart';
+import '../event/stellia_event.dart';
 import '../booking/ticket_format.dart';
 import 'admission_editor.dart';
 import 'arena_controls.dart';
@@ -144,10 +145,7 @@ class ArenaTicketPanel extends StatelessWidget {
         key: const PageStorageKey('arena-ticket-panel'),
         padding: EdgeInsets.fromLTRB(13, compact ? 10 : 16, 13, 10),
         children: [
-          Text(
-            'Hẹn giữa những vì sao',
-            style: StelliaType.title(compact ? 24 : 38),
-          ),
+          Text(StelliaEvent.name, style: StelliaType.title(compact ? 24 : 38)),
           const SizedBox(height: 8),
           if (!compact || selection.ticketCount == 0) ...[
             category,

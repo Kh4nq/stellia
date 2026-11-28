@@ -1,8 +1,8 @@
 # Stellia
 
-Stellia is a Flutter ticketing app for **Hẹn giữa những vì sao**. One `CustomPainter` renders a U-shaped arena with 162 interactive objects and a capacity of 320. Choose a quantity in either Orbit standing zone or select a numbered seat on the raised Lunar VIP decks and curved Star grandstands.
+Stellia is a Flutter ticketing app for **Hẹn giữa những vì sao**, a fictional concert on December 19, 2026 at 19:00 in TP. Hồ Chí Minh. Home introduces the event, connects the artist gallery to booking, and opens **Vé của tôi**. The campaign and gallery illustrations are documented in [ARTWORK.md](ARTWORK.md).
 
-Filter by category for prices and benefits. Drag to pan, pinch or scroll to zoom, and hover or long-press for details. The cart supports editing, removing and locating both ticket types. **Vé của tôi** shows simulated bookings saved on the device or browser origin. Reset View preserves the cart.
+One `CustomPainter` renders a U-shaped arena with 162 interactive objects and a capacity of 320. Select Orbit quantities or numbered Lunar and Star seats. Drag to pan, pinch or scroll to zoom, and hover or long-press for details. The cart and filter follow the booking session across Home, Lineup and Arena. Simulated bookings are saved on the device or browser origin.
 
 ## Run locally
 
@@ -33,10 +33,11 @@ The APK is written to `build/app/outputs/flutter-apk/app-debug.apk`.
 ## Source layout
 
 - `lib/features/seating/data/` defines the venue, stable numbered seat IDs, Orbit inventory and category metadata.
+- `lib/features/event/` defines event metadata, launch motion, Home, Lineup and navigation into the shared booking session.
 - `lib/features/seating/map/` caches the architectural drawing and seat shapes. Hit-testing applies the inverse camera transform to the same rotated seat shapes and zone paths used for drawing.
 - `lib/features/booking/` validates mixed bookings and stores versioned JSON with `shared_preferences`. It reads legacy assigned Standing purchases as zone quantities and writes the new format on the next successful checkout.
 - `lib/design/` contains shared visual tokens. The licensed Be Vietnam Pro and Cormorant Garamond fonts are in `assets/fonts/`.
 
 ## AI usage
 
-OpenAI Codex assisted with setup, Canvas geometry and gestures, ticket interactions, local persistence, and regression testing. For Phase 5A, Codex implemented the layered arena artwork, general admission, legacy booking migration and responsive ticket controls. The student manually accepted the Phase 3 map interactions.
+OpenAI Codex assisted with environment setup, Canvas geometry and interactions, local booking and migration, event navigation, responsive layouts, and testing. OpenAI ImageGen produced the original event artwork. The student manually accepted the Phase 3 map interactions.

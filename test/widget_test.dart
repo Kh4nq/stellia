@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show TextButton, Tooltip;
+import 'package:material_ui/material_ui.dart'
+    show MaterialApp, TextButton, Tooltip;
 import 'package:stellia/app.dart';
 import 'package:stellia/design/stellia_style.dart';
 import 'package:stellia/features/booking/booking.dart';
@@ -12,6 +15,8 @@ import 'package:stellia/features/seating/data/venue.dart';
 import 'package:stellia/features/seating/map/interactive_seat_map.dart';
 import 'package:stellia/features/seating/map/seat_info_bubble.dart';
 import 'package:stellia/features/seating/map/seat_map_painter.dart';
+import 'package:stellia/features/seating/seat_map_screen.dart';
+import 'package:stellia/features/seating/seat_selection_controller.dart';
 import 'package:stellia/features/seating/ticket_sheet.dart';
 
 void main() {
@@ -98,6 +103,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> mountArena(WidgetTester tester, BookingRepository? repository) {
+    final filter = ValueNotifier<SeatZone?>(null);
+    final selection = SeatSelectionController(
+      mockVenue,
+      repository ??
+          BookingRepository(read: () async => null, write: (_) async {}),
+    );
+    addTearDown(filter.dispose);
+    addTearDown(selection.dispose);
+    unawaited(selection.loadBookings());
+    return tester.pumpWidget(
+      MaterialApp(
+        theme: stelliaTheme,
+        home: SeatMapScreen(selection: selection, filter: filter),
+      ),
+    );
+  }
+
   Future<void> launch(
     WidgetTester tester, {
     BookingRepository? repository,
@@ -107,13 +130,7 @@ void main() {
     tester.view.physicalSize = size;
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    await tester.pumpWidget(
-      StelliaApp(
-        bookingRepository:
-            repository ??
-            BookingRepository(read: () async => null, write: (_) async {}),
-      ),
-    );
+    await mountArena(tester, repository);
     await tester.pumpAndSettle();
   }
 
@@ -609,7 +626,7 @@ void main() {
       expect(find.text('Chưa chọn vé'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpWidget(StelliaApp(bookingRepository: repository));
+      await mountArena(tester, repository);
       await tester.pumpAndSettle();
       final renderer = painter(tester);
       final owned = renderer.selection.positionById('VIP-A-B02')!;

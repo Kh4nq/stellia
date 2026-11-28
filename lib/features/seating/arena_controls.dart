@@ -1,17 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/stellia_style.dart';
+import '../event/stellia_event.dart';
 import 'data/venue.dart';
 
 class ArenaHeader extends StatelessWidget {
   const ArenaHeader({
     required this.onShowTickets,
     required this.wide,
+    this.onBack,
     super.key,
   });
 
   final VoidCallback onShowTickets;
   final bool wide;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +24,7 @@ class ArenaHeader extends StatelessWidget {
         Icon(Icons.auto_awesome_rounded, size: 18, color: StelliaPalette.pink),
         SizedBox(width: 8),
         Text(
-          'STELLIA',
+          StelliaEvent.brand,
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
@@ -31,6 +34,14 @@ class ArenaHeader extends StatelessWidget {
         ),
       ],
     );
+    final back = onBack == null
+        ? null
+        : IconButton(
+            onPressed: onBack,
+            tooltip: 'Quay lại',
+            padding: EdgeInsets.zero,
+            icon: const Icon(Icons.chevron_left_rounded, size: 23),
+          );
     final tickets = TextButton(
       onPressed: onShowTickets,
       style: TextButton.styleFrom(
@@ -54,6 +65,7 @@ class ArenaHeader extends StatelessWidget {
     if (wide) {
       return Row(
         children: [
+          ?back,
           wordmark,
           const SizedBox(width: 16),
           Container(width: 1, height: 20, color: StelliaPalette.border),
@@ -68,6 +80,7 @@ class ArenaHeader extends StatelessWidget {
       children: [
         Row(
           children: [
+            ?back,
             const Expanded(
               child: Align(
                 alignment: Alignment.centerLeft,
@@ -82,7 +95,7 @@ class ArenaHeader extends StatelessWidget {
         Text('Chọn vị trí', style: StelliaType.title(45)),
         const SizedBox(height: 5),
         const Text(
-          'Hẹn giữa những vì sao',
+          StelliaEvent.name,
           style: TextStyle(fontSize: 12, color: StelliaPalette.secondaryText),
         ),
       ],

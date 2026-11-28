@@ -20,6 +20,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/event/
     - assets/fonts/BeVietnamPro-OFL.txt
     - assets/fonts/CormorantGaramond-OFL.txt
   fonts:

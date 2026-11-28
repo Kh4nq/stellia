@@ -2,7 +2,17 @@ import 'package:material_ui/material_ui.dart';
 
 import 'design/stellia_style.dart';
 import 'features/booking/booking_repository.dart';
-import 'features/seating/seat_map_screen.dart';
+import 'features/event/event_flow.dart';
+
+final stelliaTheme = ThemeData(
+  colorScheme: ColorScheme.fromSeed(
+    seedColor: StelliaPalette.lavender,
+    brightness: Brightness.dark,
+    surface: StelliaPalette.panel,
+  ),
+  scaffoldBackgroundColor: StelliaPalette.midnight,
+  fontFamily: StelliaType.sans,
+);
 
 class StelliaApp extends StatelessWidget {
   const StelliaApp({this.bookingRepository, super.key});
@@ -14,16 +24,8 @@ class StelliaApp extends StatelessWidget {
     return MaterialApp(
       title: 'Stellia',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: StelliaPalette.lavender,
-          brightness: Brightness.dark,
-          surface: StelliaPalette.panel,
-        ),
-        scaffoldBackgroundColor: StelliaPalette.midnight,
-        fontFamily: StelliaType.sans,
-      ),
-      home: SeatMapScreen(bookingRepository: bookingRepository),
+      theme: stelliaTheme,
+      home: EventFlow(bookingRepository: bookingRepository),
     );
   }
 }

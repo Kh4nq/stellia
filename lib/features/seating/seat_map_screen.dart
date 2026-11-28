@@ -4,45 +4,73 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/stellia_style.dart';
-import '../booking/booking_repository.dart';
 import '../booking/booking_screen.dart';
+import '../event/stellia_event.dart';
 import 'admission_editor.dart';
 import 'arena_controls.dart';
 import 'category_info.dart';
-import 'data/mock_venue.dart';
 import 'data/venue.dart';
 import 'map/interactive_seat_map.dart';
 import 'seat_selection_controller.dart';
 import 'ticket_sheet.dart';
 
 class SeatMapScreen extends StatefulWidget {
-  const SeatMapScreen({this.bookingRepository, super.key});
+  const SeatMapScreen({
+    required this.selection,
+    required this.filter,
+    this.initialTarget,
+    this.showBack = false,
+    super.key,
+  });
 
-  final BookingRepository? bookingRepository;
+  final SeatSelectionController selection;
+  final ValueNotifier<SeatZone?> filter;
+  final String? initialTarget;
+  final bool showBack;
 
   @override
   State<SeatMapScreen> createState() => _SeatMapScreenState();
 }
 
 class _SeatMapScreenState extends State<SeatMapScreen> {
-  late final _selection = SeatSelectionController(
-    mockVenue,
-    widget.bookingRepository ?? BookingRepository.local(),
-  );
-  final _filter = ValueNotifier<SeatZone?>(null);
+  SeatSelectionController get _selection => widget.selection;
+  ValueNotifier<SeatZone?> get _filter => widget.filter;
   final _mapKey = GlobalKey<InteractiveSeatMapState>();
+  final _portraitScroll = ScrollController();
+  Animation<double>? _entryTransition;
+  bool _handledInitialTarget = false;
   bool _sheetOpen = false;
   bool _editorOpen = false;
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(_selection.loadBookings());
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.initialTarget == null || _handledInitialTarget) return;
+    _entryTransition?.removeStatusListener(_onEntry);
+    _entryTransition = ModalRoute.of(context)?.animation;
+    if (_entryTransition?.isCompleted ?? true) {
+      _onEntry(AnimationStatus.completed);
+    } else {
+      _entryTransition!.addStatusListener(_onEntry);
+    }
+  }
+
+  void _onEntry(AnimationStatus status) {
+    if (status != AnimationStatus.completed || _handledInitialTarget) return;
+    _handledInitialTarget = true;
+    _entryTransition?.removeStatusListener(_onEntry);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_locate(widget.initialTarget!));
+    });
   }
 
   Future<void> _locate(String seatId) async {
+    if (_mapKey.currentState == null && _portraitScroll.hasClients) {
+      _portraitScroll.jumpTo(_portraitScroll.position.maxScrollExtent);
+      await WidgetsBinding.instance.endOfFrame;
+    }
     final map = _mapKey.currentState;
-    if (map == null) return;
+    if (!mounted || map == null) return;
     await Scrollable.ensureVisible(
       map.context,
       alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
@@ -98,8 +126,8 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
 
   @override
   void dispose() {
-    _selection.dispose();
-    _filter.dispose();
+    _entryTransition?.removeStatusListener(_onEntry);
+    _portraitScroll.dispose();
     super.dispose();
   }
 
@@ -163,10 +191,10 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
                 ),
                 const SizedBox(width: 6),
                 const Expanded(
-                  child: Text('Stellia Arena', style: StelliaType.caption),
+                  child: Text(StelliaEvent.venue, style: StelliaType.caption),
                 ),
                 Text(
-                  '${mockVenue.capacity} chỗ',
+                  '${_selection.venue.capacity} chỗ',
                   style: const TextStyle(
                     fontSize: 10,
                     color: StelliaPalette.secondaryText,
@@ -190,6 +218,12 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
 
   Widget _summary() => TicketSummary(selection: _selection, onExpand: _expand);
 
+  Widget _header({required bool wide}) => ArenaHeader(
+    wide: wide,
+    onShowTickets: _showTickets,
+    onBack: widget.showBack ? () => Navigator.maybePop(context) : null,
+  );
+
   Widget _portrait() => Center(
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 520),
@@ -200,6 +234,7 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
           children: [
             Expanded(
               child: CustomScrollView(
+                controller: _portraitScroll,
                 key: const PageStorageKey('arena-portrait-scroll'),
                 slivers: [
                   SliverToBoxAdapter(
@@ -208,7 +243,7 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
                       builder: (context, active, _) => Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          ArenaHeader(wide: false, onShowTickets: _showTickets),
+                          _header(wide: false),
                           const SizedBox(height: 13),
                           _filters(),
                           const SizedBox(height: 9),
@@ -224,7 +259,7 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
                     builder: (context, constraints) {
                       final naturalHeight =
                           math.max(0.0, constraints.crossAxisExtent - 16) /
-                          mockVenue.size.aspectRatio;
+                          _selection.venue.size.aspectRatio;
                       final availableHeight =
                           constraints.viewportMainAxisExtent -
                           constraints.precedingScrollExtent -
@@ -274,7 +309,7 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ArenaHeader(wide: true, onShowTickets: _showTickets),
+              _header(wide: true),
               SizedBox(height: compact ? 4 : 14),
               Expanded(
                 child: Row(
