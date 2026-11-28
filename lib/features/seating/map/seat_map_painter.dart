@@ -50,7 +50,7 @@ class SeatMapPainter extends CustomPainter {
   late final _decks = [for (final deck in venue.decks) _DeckLighting(deck)];
   final _fill = Paint();
   final _detail = Paint();
-  final _benchTrim = _outline(StelliaPalette.silverBlue, 0.42);
+  final _benchTrim = _outline(StelliaPalette.silverBlue, 0.53);
   final _zoneOutline = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1.15;
@@ -197,7 +197,11 @@ class SeatMapPainter extends CustomPainter {
           ? StelliaPalette.booked
           : mark.color;
       _fill.color = _lit(color, alpha);
+      if (available && !selected) {
+        _fill.shader = mark.benchSheen;
+      }
       canvas.drawPath(mark.top, _fill);
+      _fill.shader = null;
       if (mark.chair case final chair?) {
         _detail.color =
             (available && !selected ? _vipCushion : mark.shadowColor).withAlpha(
@@ -221,7 +225,7 @@ class SeatMapPainter extends CustomPainter {
                     : owned
                     ? _bookedTrim
                     : mark.trimColor)
-                .withAlpha((alpha * (0.37 + 0.4 * detail)).round());
+                .withAlpha((alpha * (0.52 + 0.25 * detail)).round());
         canvas.drawPath(mark.top, _benchTrim);
       }
       if (owned) {
@@ -364,6 +368,20 @@ class _SeatMark {
     };
     if (!vip) {
       outline = top;
+      final normal = Alignment(-math.sin(seat.angle), math.cos(seat.angle));
+      final shaded = seat.id.codeUnitAt(seat.id.length - 1).isEven;
+      if (seat.availability == SeatAvailability.available) {
+        benchSheen = LinearGradient(
+          begin: -normal,
+          end: normal,
+          colors: [
+            const Color(0xFFD0E0F4),
+            shaded ? const Color(0xFF9CB4D3) : const Color(0xFFA7BDDA),
+            const Color(0xFF6B8BAD),
+          ],
+          stops: const [0, .29, 1],
+        ).createShader(seat.bounds);
+      }
       return;
     }
     final shape = seat.localShape;
@@ -392,7 +410,7 @@ class _SeatMark {
     Path detail(Rect area, double radius) =>
         world(RRect.fromRectAndRadius(area, Radius.circular(radius)));
     outline = world(shape.inflate(0.84));
-    riser = top.shift(const Offset(0.42, 1.65));
+    riser = world(shape.deflate(.24)).shift(const Offset(0.31, 1.21));
     final cushion = detail(
       Rect.fromLTRB(
         r.left + 1.63,
@@ -405,20 +423,23 @@ class _SeatMark {
     final frame =
         detail(
             Rect.fromLTRB(
-              r.left + 0.43,
+              r.left + 0.62,
               r.bottom - 2.65,
-              r.right - 0.43,
-              r.bottom - 0.25,
+              r.right - 0.62,
+              r.bottom - 0.45,
             ),
             1.02,
           )
           ..addPath(
-            detail(Rect.fromLTWH(r.left + 0.36, r.top + 1.53, 1.2, 4.45), 0.49),
+            detail(
+              Rect.fromLTWH(r.left + 0.53, r.top + 1.53, 1.04, 4.17),
+              0.49,
+            ),
             Offset.zero,
           )
           ..addPath(
             detail(
-              Rect.fromLTWH(r.right - 1.56, r.top + 1.53, 1.2, 4.45),
+              Rect.fromLTWH(r.right - 1.57, r.top + 1.53, 1.04, 4.17),
               0.49,
             ),
             Offset.zero,
@@ -448,6 +469,7 @@ class _SeatMark {
   }
 
   final SeatPosition seat;
+  Shader? benchSheen;
   late final Path top;
   late final Path outline;
   late final Path riser;

@@ -12,8 +12,11 @@ import 'package:stellia/features/booking/booking.dart';
 import 'package:stellia/features/booking/booking_repository.dart';
 import 'package:stellia/features/booking/booking_screen.dart';
 import 'package:stellia/features/booking/digital_ticket.dart';
+import 'package:stellia/features/booking/floating_ticket.dart';
 import 'package:stellia/features/booking/ticket_face.dart';
+import 'package:stellia/features/booking/ticket_format.dart';
 import 'package:stellia/features/booking/ticket_viewer.dart';
+import 'package:stellia/features/booking/ticket_wallet.dart';
 import 'package:stellia/features/seating/data/mock_venue.dart';
 import 'package:stellia/features/seating/data/venue.dart';
 import 'package:stellia/features/seating/seat_selection_controller.dart';
@@ -162,6 +165,212 @@ void main() {
     ),
   );
 
+  test(
+    'Decorative previews show actual materials and at most three admissions',
+    () {
+      final one = Booking(
+        id: 'ST-SINGLE',
+        timestamp: booking.timestamp,
+        tickets: const [NumberedTicket('VIP-A-B03', SeatZone.vip, 1400000)],
+      );
+      final group = Booking(
+        id: 'ST-GROUP',
+        timestamp: booking.timestamp,
+        tickets: const [AdmissionTicket('ORBIT-B', 80, 990000)],
+      );
+      expect(FloatingTicketPreview.materialsFor(one), [TicketMaterial.lunar]);
+      expect(
+        FloatingTicketPreview.materialsFor(group),
+        List.filled(3, TicketMaterial.orbit),
+      );
+      expect(FloatingTicketPreview.materialsFor(booking), [
+        TicketMaterial.orbit,
+        TicketMaterial.lunar,
+        TicketMaterial.star,
+      ]);
+    },
+  );
+
+  testWidgets(
+    'Floating motion pauses for a hold, backgrounding and a covered route',
+    (tester) async {
+      display(tester, const Size(390, 844));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      addTearDown(
+        () => tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        ),
+      );
+      final hold = ValueNotifier(false);
+      addTearDown(hold.dispose);
+      const probe = ValueKey('floating-probe');
+      final card = find.byKey(probe, skipOffstage: false);
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          home: Center(
+            child: FloatingTicket(
+              held: hold,
+              accent: const Color(0xFFF0C4E7),
+              child: const SizedBox(key: probe, width: 172, height: 199),
+            ),
+          ),
+        ),
+      );
+      final base = tester.getTopLeft(card);
+      await tester.pump(const Duration(milliseconds: 1000));
+      expect(tester.getTopLeft(card).dy, lessThan(base.dy));
+      hold.value = true;
+      final held = tester.getTopLeft(card);
+      await tester.pump(const Duration(milliseconds: 850));
+      expect(tester.getTopLeft(card), held);
+      hold.value = false;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(tester.getTopLeft(card), isNot(held));
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      final parked = tester.getTopLeft(card);
+      await tester.pump(const Duration(milliseconds: 900));
+      expect(tester.getTopLeft(card), parked);
+      for (final state in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+      unawaited(
+        navigator.currentState!.push(
+          PageRouteBuilder<void>(
+            transitionDuration: Duration.zero,
+            pageBuilder: (_, _, _) => const SizedBox.expand(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final covered = tester.getTopLeft(card);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.getTopLeft(card), covered);
+      navigator.currentState!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(tester.getTopLeft(card), isNot(covered));
+    },
+  );
+
+  testWidgets('Wallet calculates admissions across separate stored purchases', (
+    tester,
+  ) async {
+    display(tester, const Size(360, 640), reduce: true);
+    final second = Booking(
+      id: 'ST-SECOND',
+      timestamp: booking.timestamp.add(const Duration(hours: 2)),
+      tickets: const [NumberedTicket('VIP-A-B03', SeatZone.vip, 1400000)],
+    );
+    final selection = SeatSelectionController(
+      mockVenue,
+      BookingRepository(
+        read: () async => jsonEncode({
+          'version': 2,
+          'bookings': [booking.toJson(), second.toJson()],
+        }),
+        write: (_) async {},
+      ),
+    );
+    addTearDown(selection.dispose);
+    await selection.loadBookings();
+    Booking? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: stelliaTheme,
+        home: MyTicketsScreen(
+          selection: selection,
+          onBook: () {},
+          onOpen: (booking) => opened = booking,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('6 vé đã sở hữu'), findsOneWidget);
+    expect(find.text('2 lượt đặt vé'), findsOneWidget);
+    await act(tester, find.byKey(const ValueKey('wallet-ST-SECOND')));
+    expect(opened?.id, second.id);
+    final prior = find.byKey(const ValueKey('wallet-ST-COLLECTION'));
+    final action = find.descendant(
+      of: prior,
+      matching: find.text('Mở vé điện tử'),
+    );
+    await tester.scrollUntilVisible(action, 160);
+    await tester.pumpAndSettle();
+    await act(tester, action);
+    expect(opened?.id, booking.id);
+  });
+
+  testWidgets(
+    'Long checkout scrolls at large type while total and action stay reachable',
+    (tester) async {
+      display(tester, const Size(320, 568), reduce: true);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final selection = SeatSelectionController(
+        mockVenue,
+        BookingRepository(read: () async => null, write: (_) async {}),
+      );
+      addTearDown(selection.dispose);
+      await selection.loadBookings();
+      final visibleTickets = mockVenue.positions
+          .where((seat) => seat.availability == SeatAvailability.available)
+          .take(28)
+          .toList();
+      for (final seat in visibleTickets) {
+        selection.toggle(seat.id);
+      }
+      expect(selection.setQuantity(mockVenue.admissions.first, 27), isTrue);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: stelliaTheme,
+          home: CheckoutScreen(selection: selection),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Tổng cộng ${formatPrice(selection.totalPrice)}'),
+        findsOneWidget,
+      );
+      final confirm = find.byKey(const ValueKey('confirm-booking'));
+      expect(confirm.hitTestable(), findsOneWidget);
+      final checkout = find.byKey(const ValueKey('checkout-scroll'));
+      final list = find.descendant(
+        of: checkout,
+        matching: find.byType(Scrollable),
+      );
+      final unitPrice = find.text('27 vé × 990.000\u00a0₫');
+      await tester.scrollUntilVisible(unitPrice, 100, scrollable: list);
+      await tester.pumpAndSettle();
+      expect(unitPrice, findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text(
+          '${visibleTickets.last.id} · ${visibleTickets.last.zone.label}',
+        ),
+        120,
+        scrollable: list,
+      );
+      await tester.pumpAndSettle();
+      expect(confirm.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(formatPrice(448000000), '448.000.000\u00a0₫');
+    },
+  );
+
   testWidgets(
     'Tilt, equilibrium, flip, browse and locator each have distinct controls',
     (tester) async {
@@ -234,7 +443,9 @@ void main() {
       expect(tester.widget<Transform>(perspective).transform.storage, start);
       await act(tester, find.text('Lật mặt vé'));
       for (final size in [
+        const Size(320, 568),
         const Size(320, 650),
+        const Size(360, 640),
         const Size(403, 610),
         const Size(844, 390),
         const Size(768, 1024),
@@ -250,6 +461,42 @@ void main() {
       }
     },
   );
+
+  testWidgets('Narrow phones reserve space for the full tilted face', (
+    tester,
+  ) async {
+    display(tester, const Size(320, 568));
+    await tester.pumpWidget(viewer((_) {}));
+    await tester.pumpAndSettle();
+    final card = tester.getSize(perspective);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(surface));
+    for (final corner in [
+      tester.getTopLeft(surface),
+      tester.getTopRight(surface),
+      tester.getBottomLeft(surface),
+      tester.getBottomRight(surface),
+    ]) {
+      await mouse.moveTo(Offset.lerp(tester.getCenter(surface), corner, .97)!);
+      await tester.pump();
+      final pose = tester.widget<Transform>(perspective).transform;
+      final projected = MatrixUtils.transformRect(
+        pose,
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: card.width,
+          height: card.height,
+        ),
+      ).shift(tester.getCenter(surface));
+      expect(projected.left, greaterThan(4));
+      expect(projected.right, lessThan(316));
+      expect(
+        projected.top,
+        greaterThan(tester.getBottomLeft(find.text('Vé điện tử')).dy),
+      );
+    }
+    await mouse.removePointer();
+  });
 
   testWidgets(
     'Checkout disables empty and duplicate confirmation and retains the cart on write failure',

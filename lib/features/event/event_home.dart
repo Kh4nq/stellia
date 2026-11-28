@@ -96,7 +96,7 @@ class _EventHomeState extends State<EventHome> {
                             204.0,
                             math.min(
                               viewport.maxWidth * .81,
-                              viewport.maxHeight * .385,
+                              viewport.maxHeight * .37,
                             ),
                           ),
                         ),
@@ -442,23 +442,36 @@ class _CategoryTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         child: Stack(
           children: [
-            Positioned(
-              top: 0,
-              bottom: 0,
-              right: 0,
-              width: 128,
-              child: TicketArtwork(material: material),
+            Positioned.fill(
+              child: FractionallySizedBox(
+                widthFactor: .61,
+                alignment: Alignment.centerRight,
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (bounds) => const LinearGradient(
+                    colors: [
+                      Color(0x00FFFFFF),
+                      Color(0x42FFFFFF),
+                      Colors.white,
+                      Color(0xD0FFFFFF),
+                    ],
+                    stops: [0, .34, .7, 1],
+                  ).createShader(bounds),
+                  child: TicketArtwork(material: material),
+                ),
+              ),
             ),
             const Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [
-                      Color(0xF40E1324),
-                      Color(0xD20E1324),
-                      Color(0x100E1324),
+                      Color(0xFA0E1324),
+                      Color(0xE80E1324),
+                      Color(0x8B0E1324),
+                      Color(0x270E1324),
                     ],
-                    stops: [0, .55, 1],
+                    stops: [0, .40, .69, 1],
                   ),
                 ),
               ),
@@ -476,6 +489,7 @@ class _CategoryTile extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
+                    flex: 4,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -512,7 +526,7 @@ class _CategoryTile extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const Spacer(),
                   Icon(
                     Icons.arrow_outward_rounded,
                     color: material.accent,

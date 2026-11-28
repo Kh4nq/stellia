@@ -62,7 +62,7 @@ class CategoryInfo extends StatelessWidget {
                     ],
                   ),
                   Text(
-                    '${formatPrice(zone.price).replaceAll(' ', '\u00a0')} / vé',
+                    '${formatPrice(zone.price)} / vé',
                     style: const TextStyle(
                       color: StelliaPalette.pink,
                       fontSize: 11,

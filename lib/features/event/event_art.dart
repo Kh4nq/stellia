@@ -204,11 +204,26 @@ class _EventArtworkState extends State<EventArtwork> {
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          Color(0x200B0D19),
+                          Color(0x210B0D19),
                           Color(0x000B0D19),
+                          Color(0x260B0D19),
+                          Color(0xC80B0D19),
                           StelliaPalette.midnight,
                         ],
-                        stops: [0, .59, 1],
+                        stops: [0, .37, .61, .88, 1],
+                      ),
+                    ),
+                  ),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Color(0xC00B0D19),
+                          Color(0x000B0D19),
+                          Color(0x000B0D19),
+                          Color(0xC00B0D19),
+                        ],
+                        stops: [0, .16, .84, 1],
                       ),
                     ),
                   ),

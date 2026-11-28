@@ -220,15 +220,21 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
 
   Widget _summary() => TicketSummary(selection: _selection, onExpand: _expand);
 
-  Widget _header({required bool wide, bool compact = false}) => ArenaHeader(
+  Widget _header({
+    required bool wide,
+    bool compact = false,
+    bool navigationOnly = false,
+  }) => ArenaHeader(
     wide: wide,
     compact: compact,
+    navigationOnly: navigationOnly,
     onShowTickets: _showTickets,
     onBack: widget.showBack ? () => Navigator.maybePop(context) : null,
   );
 
   Widget _portrait({required double height}) {
     final compact = height < 700;
+    final pinNavigation = height < 600;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
@@ -237,6 +243,7 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (pinNavigation) _header(wide: false, navigationOnly: true),
               Expanded(
                 child: CustomScrollView(
                   controller: _portraitScroll,
@@ -248,7 +255,10 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
                         builder: (context, active, _) => Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _header(wide: false, compact: compact),
+                            if (pinNavigation)
+                              const ArenaHeading(compact: true)
+                            else
+                              _header(wide: false, compact: compact),
                             SizedBox(height: compact ? 7 : 13),
                             _filters(),
                             const SizedBox(height: 9),

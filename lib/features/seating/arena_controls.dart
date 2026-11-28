@@ -10,6 +10,7 @@ class ArenaHeader extends StatelessWidget {
     required this.onShowTickets,
     required this.wide,
     this.compact = false,
+    this.navigationOnly = false,
     this.onBack,
     super.key,
   });
@@ -17,6 +18,7 @@ class ArenaHeader extends StatelessWidget {
   final VoidCallback onShowTickets;
   final bool wide;
   final bool compact;
+  final bool navigationOnly;
   final VoidCallback? onBack;
 
   @override
@@ -78,32 +80,48 @@ class ArenaHeader extends StatelessWidget {
         ],
       );
     }
+    final navigation = Row(
+      children: [
+        ?back,
+        const Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: FittedBox(fit: BoxFit.scaleDown, child: wordmark),
+          ),
+        ),
+        const SizedBox(width: 8),
+        tickets,
+      ],
+    );
+    if (navigationOnly) return navigation;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            ?back,
-            const Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: FittedBox(fit: BoxFit.scaleDown, child: wordmark),
-              ),
-            ),
-            const SizedBox(width: 8),
-            tickets,
-          ],
-        ),
+        navigation,
         const SizedBox(height: 3),
-        Text('Chọn vị trí', style: StelliaType.title(compact ? 36 : 45)),
-        SizedBox(height: compact ? 2 : 5),
-        const Text(
-          StelliaEvent.name,
-          style: TextStyle(fontSize: 12, color: StelliaPalette.secondaryText),
-        ),
+        ArenaHeading(compact: compact),
       ],
     );
   }
+}
+
+class ArenaHeading extends StatelessWidget {
+  const ArenaHeading({required this.compact, super.key});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text('Chọn vị trí', style: StelliaType.title(compact ? 35 : 45)),
+      SizedBox(height: compact ? 2 : 5),
+      const Text(
+        StelliaEvent.name,
+        style: TextStyle(fontSize: 12, color: StelliaPalette.secondaryText),
+      ),
+    ],
+  );
 }
 
 class ArenaFilters extends StatelessWidget {
@@ -287,20 +305,26 @@ class ArenaLegend extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Wrap(
-        spacing: 13,
+        spacing: 9,
         runSpacing: 5,
         children: [
           _LegendItem('Khu đứng tự do', ZoneGlyph(SeatZone.standing)),
           _LegendItem('Ghế VIP', ZoneGlyph(SeatZone.vip)),
-          _LegendItem('Ghế băng phổ thông', ZoneGlyph(SeatZone.standard)),
+          _LegendItem('Băng ghế Star', ZoneGlyph(SeatZone.standard)),
         ],
       ),
       SizedBox(height: 6),
       Wrap(
-        spacing: 10,
+        spacing: 7,
         runSpacing: 5,
         children: [
-          _LegendItem('Còn trống', _StateMark(StelliaPalette.lavender)),
+          _LegendItem(
+            'Còn trống',
+            Tooltip(
+              message: 'Xanh trăng Orbit, tím Lunar, xanh bạc Star',
+              child: _AvailableSwatch(),
+            ),
+          ),
           _LegendItem(
             'Đang chọn',
             _StateMark(StelliaPalette.pink, icon: Icons.check),
@@ -317,6 +341,26 @@ class ArenaLegend extends StatelessWidget {
         ],
       ),
     ],
+  );
+}
+
+class _AvailableSwatch extends StatelessWidget {
+  const _AvailableSwatch();
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(2),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final zone in SeatZone.values)
+          SizedBox(
+            width: 5,
+            height: 9,
+            child: ColoredBox(color: zoneColor(zone)),
+          ),
+      ],
+    ),
   );
 }
 

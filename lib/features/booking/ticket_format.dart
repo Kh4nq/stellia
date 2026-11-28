@@ -1,5 +1,7 @@
+final _priceThousands = RegExp(r'(\d)(?=(\d{3})+$)');
+
 String formatPrice(int price) =>
-    '${price.toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (match) => '${match[1]}.')} ₫';
+    '${price.toString().replaceAllMapped(_priceThousands, (match) => '${match[1]}.')}\u00a0₫';
 
 String formatBookingTime(DateTime timestamp) {
   final local = timestamp.toLocal();

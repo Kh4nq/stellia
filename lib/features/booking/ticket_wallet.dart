@@ -4,13 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../design/celestial_action.dart';
 import '../../design/stellia_style.dart';
-import '../../design/ticket_material.dart';
 import '../event/event_art.dart' show StelliaStar;
 import '../event/event_controls.dart';
 import '../event/stellia_event.dart';
 import '../seating/data/venue.dart';
 import '../seating/seat_selection_controller.dart';
 import 'booking.dart';
+import 'floating_ticket.dart';
 import 'ticket_format.dart';
 
 class MyTicketsScreen extends StatelessWidget {
@@ -71,17 +71,27 @@ class MyTicketsScreen extends StatelessWidget {
                         if (bookings.isEmpty) {
                           return _EmptyWallet(onBook: onBook);
                         }
+                        final admissionCount = bookings.fold<int>(
+                          0,
+                          (total, booking) => total + booking.ticketCount,
+                        );
                         return ListView.separated(
                           padding: const EdgeInsets.only(bottom: 16),
-                          itemCount: bookings.length,
+                          itemCount: bookings.length + 1,
                           separatorBuilder: (_, _) =>
                               const SizedBox(height: 12),
                           itemBuilder: (context, index) {
-                            final booking =
-                                bookings[bookings.length - 1 - index];
+                            if (index == 0) {
+                              return _CollectionSummary(
+                                admissions: admissionCount,
+                                bookings: bookings.length,
+                              );
+                            }
+                            final booking = bookings[bookings.length - index];
                             return _BookingTile(
                               booking: booking,
                               onOpen: () => onOpen(booking),
+                              animate: index == 1,
                             );
                           },
                         );
@@ -93,6 +103,43 @@ class MyTicketsScreen extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    ),
+  );
+}
+
+class _CollectionSummary extends StatelessWidget {
+  const _CollectionSummary({required this.admissions, required this.bookings});
+
+  final int admissions;
+  final int bookings;
+
+  @override
+  Widget build(BuildContext context) => StelliaSurface(
+    radius: 15,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: 18,
+        runSpacing: 5,
+        children: [
+          Text(
+            '$admissions vé đã sở hữu',
+            style: const TextStyle(
+              color: StelliaPalette.pink,
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+            ),
+          ),
+          Text(
+            '$bookings lượt đặt vé',
+            style: const TextStyle(
+              color: StelliaPalette.secondaryText,
+              fontSize: 12,
+            ),
+          ),
+        ],
       ),
     ),
   );
@@ -137,9 +184,14 @@ class _EmptyWallet extends StatelessWidget {
 }
 
 class _BookingTile extends StatelessWidget {
-  const _BookingTile({required this.booking, required this.onOpen});
+  const _BookingTile({
+    required this.booking,
+    required this.onOpen,
+    required this.animate,
+  });
   final Booking booking;
   final VoidCallback onOpen;
+  final bool animate;
 
   @override
   Widget build(BuildContext context) {
@@ -163,49 +215,84 @@ class _BookingTile extends StatelessWidget {
             borderRadius: BorderRadius.circular(19),
           ),
         ),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 78,
-              child: _PassStack(zones: counts.keys, height: 100),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(StelliaEvent.name, style: StelliaType.title(26)),
-                  const SizedBox(height: 5),
-                  Text(
-                    '${booking.ticketCount} vé · ${formatBookingTime(booking.timestamp)}',
-                    style: const TextStyle(
-                      fontSize: 10,
-                      color: StelliaPalette.secondaryText,
-                    ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 560;
+            final preview = FloatingTicketPreview(
+              booking: booking,
+              height: wide ? 207 : 181,
+              animate: false,
+            );
+            final details = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(StelliaEvent.name, style: StelliaType.title(26)),
+                const SizedBox(height: 5),
+                Text(
+                  '${booking.ticketCount} vé · ${formatBookingTime(booking.timestamp)}',
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: StelliaPalette.secondaryText,
                   ),
-                  const SizedBox(height: 9),
-                  Text(
-                    counts.entries
-                        .map(
-                          (entry) => '${entry.key.nameOnMap} × ${entry.value}',
-                        )
-                        .join(' · '),
-                    style: const TextStyle(
-                      color: StelliaPalette.lavender,
-                      fontSize: 11,
-                      height: 1.5,
-                    ),
+                ),
+                const SizedBox(height: 9),
+                Text(
+                  counts.entries
+                      .map((entry) => '${entry.key.nameOnMap} × ${entry.value}')
+                      .join(' · '),
+                  style: const TextStyle(
+                    color: StelliaPalette.lavender,
+                    fontSize: 11,
+                    height: 1.5,
                   ),
-                ],
+                ),
+                const SizedBox(height: 12),
+                const Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Mở vé điện tử',
+                        style: TextStyle(
+                          color: StelliaPalette.pink,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 16,
+                      color: StelliaPalette.pink,
+                    ),
+                  ],
+                ),
+              ],
+            );
+            final entry = wide
+                ? Row(
+                    children: [
+                      Expanded(child: preview),
+                      const SizedBox(width: 22),
+                      Expanded(child: details),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [preview, const SizedBox(height: 6), details],
+                  );
+            return TweenAnimationBuilder<double>(
+              duration: animate && !MediaQuery.disableAnimationsOf(context)
+                  ? const Duration(milliseconds: 370)
+                  : Duration.zero,
+              tween: Tween(begin: 0, end: 1),
+              curve: Curves.easeOutCubic,
+              child: entry,
+              builder: (context, value, child) => Transform.translate(
+                offset: Offset(0, (1 - value) * 9),
+                child: child,
               ),
-            ),
-            const SizedBox(width: 5),
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: StelliaPalette.lavender,
-              size: 21,
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
@@ -231,7 +318,7 @@ class _BookingSuccessScreenState extends State<BookingSuccessScreen>
     with SingleTickerProviderStateMixin {
   late final _reveal = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1620),
+    duration: const Duration(milliseconds: 970),
   );
   bool _started = false;
 
@@ -257,146 +344,124 @@ class _BookingSuccessScreenState extends State<BookingSuccessScreen>
     body: DecoratedBox(
       decoration: const BoxDecoration(gradient: StelliaPalette.atmosphere),
       child: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(18, 5, 18, 14),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const EventHeader(),
-                  AnimatedBuilder(
-                    animation: _reveal,
-                    builder: (context, _) =>
-                        _CelestialGather(progress: _reveal.value),
+        child: LayoutBuilder(
+          builder: (context, viewport) {
+            final wide = viewport.maxWidth >= 720;
+            final short = viewport.maxHeight < 650;
+            final artwork = Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedBuilder(
+                  animation: _reveal,
+                  builder: (context, _) => _CelestialGather(
+                    progress: _reveal.value,
+                    height: short ? 62 : 79,
                   ),
-                  EventReveal(
-                    progress: _reveal,
-                    from: .35,
-                    to: .77,
-                    child: Center(
-                      child: SizedBox(
-                        width: 139,
-                        child: _PassStack(
-                          zones: widget.booking.tickets
-                              .map((line) => line.zone)
-                              .toSet(),
-                          height: 134,
+                ),
+                EventReveal(
+                  progress: _reveal,
+                  from: .23,
+                  to: .78,
+                  child: FloatingTicketPreview(
+                    booking: widget.booking,
+                    height: wide ? (short ? 244 : 325) : (short ? 198 : 298),
+                  ),
+                ),
+              ],
+            );
+            final details = Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                EventReveal(
+                  progress: _reveal,
+                  from: .48,
+                  to: .92,
+                  child: Column(
+                    children: [
+                      const Text(
+                        'Đặt vé thành công',
+                        style: StelliaType.caption,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Hẹn gặp bạn giữa những vì sao',
+                        style: StelliaType.title(short ? 34 : 45),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '${widget.booking.ticketCount} vé đã được lưu vào bộ sưu tập của bạn.',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: StelliaPalette.secondaryText,
+                          fontSize: 12,
+                          height: 1.55,
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(height: 14),
-                  EventReveal(
-                    progress: _reveal,
-                    from: .54,
-                    to: .92,
-                    child: Column(
-                      children: [
-                        const Text(
-                          'Đặt vé thành công',
-                          style: StelliaType.caption,
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 9),
-                        Text(
-                          'Hẹn gặp bạn giữa những vì sao',
-                          style: StelliaType.title(43),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          '${widget.booking.ticketCount} vé đã được lưu vào bộ sưu tập của bạn.',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: StelliaPalette.secondaryText,
-                            fontSize: 12,
-                            height: 1.55,
-                          ),
-                        ),
+                ),
+                SizedBox(height: short ? 13 : 19),
+                CelestialAction(
+                  label: 'Mở vé điện tử',
+                  onPressed: widget.onOpen,
+                ),
+                TextButton(
+                  onPressed: widget.onHome,
+                  child: const Text('Về trang chủ'),
+                ),
+              ],
+            );
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 5, 18, 14),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: wide ? 950 : 490),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const EventHeader(),
+                      SizedBox(
+                        height: wide
+                            ? ((viewport.maxHeight - 430) * .19).clamp(
+                                4.0,
+                                69.0,
+                              )
+                            : short
+                            ? 4
+                            : 25,
+                      ),
+                      if (wide)
+                        Row(
+                          children: [
+                            Expanded(flex: 6, child: artwork),
+                            const SizedBox(width: 26),
+                            Expanded(flex: 5, child: details),
+                          ],
+                        )
+                      else ...[
+                        artwork,
+                        const SizedBox(height: 12),
+                        details,
                       ],
-                    ),
+                    ],
                   ),
-                  const SizedBox(height: 19),
-                  CelestialAction(
-                    label: 'Mở vé điện tử',
-                    onPressed: widget.onOpen,
-                  ),
-                  const SizedBox(height: 6),
-                  TextButton(
-                    onPressed: widget.onHome,
-                    child: const Text('Về trang chủ'),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     ),
   );
 }
 
-class _PassStack extends StatelessWidget {
-  const _PassStack({required this.zones, required this.height});
-  final Iterable<SeatZone> zones;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    final materials = zones.map(TicketMaterial.forZone).toList();
-    return SizedBox(
-      height: height,
-      child: ExcludeSemantics(
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            for (var index = 0; index < materials.length; index++)
-              Transform.translate(
-                offset: Offset(
-                  (materials.length - index - 1) * 8,
-                  -(materials.length - index - 1) * 4,
-                ),
-                child: Transform.rotate(
-                  angle: (materials.length - index - 1) * .14,
-                  child: Container(
-                    width: height * .55,
-                    height: height * .84,
-                    decoration: BoxDecoration(
-                      gradient: materials[index].surface,
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(
-                        color: materials[index].accent.withValues(alpha: .63),
-                      ),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x67040813),
-                          blurRadius: 10,
-                          offset: Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(5),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(5),
-                        child: TicketArtwork(material: materials[index]),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _CelestialGather extends StatelessWidget {
-  const _CelestialGather({required this.progress});
+  const _CelestialGather({required this.progress, this.height = 113});
   final double progress;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -404,7 +469,7 @@ class _CelestialGather extends StatelessWidget {
       ((progress - .11) / .49).clamp(0, 1).toDouble(),
     );
     return SizedBox(
-      height: 127,
+      height: height,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -423,8 +488,8 @@ class _CelestialGather extends StatelessWidget {
                     ),
                   ),
                   child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: StelliaStar(size: 54),
+                    padding: EdgeInsets.all(14),
+                    child: StelliaStar(size: 39),
                   ),
                 ),
               ),

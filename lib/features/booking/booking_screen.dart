@@ -80,134 +80,83 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         Expanded(
                           child: LayoutBuilder(
                             builder: (context, viewport) {
-                              final details = Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Padding(
-                                    padding: const EdgeInsets.only(
-                                      bottom: 11,
-                                      top: 5,
-                                    ),
-                                    child: Text(
-                                      'Xác nhận đặt vé',
-                                      style: StelliaType.title(39),
-                                    ),
-                                  ),
-                                  const _EventOrderHeader(),
-                                ],
-                              );
-                              final order = Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Text(
-                                    'Vé đã chọn',
-                                    style: StelliaType.title(28),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  if (lines.isEmpty)
-                                    const Text('Giỏ vé đang trống.'),
-                                  for (final line in lines)
-                                    _OrderLine(
-                                      line: line,
-                                      section: selection.sectionOf(
-                                        line.targetId,
-                                      ),
-                                    ),
-                                  if (lines.isNotEmpty) ...[
-                                    const SizedBox(height: 10),
-                                    _Benefits(lines: lines),
-                                  ],
-                                  const SizedBox(height: 12),
-                                ],
-                              );
-                              return SingleChildScrollView(
+                              final wide = viewport.maxWidth >= 720;
+                              final footer = _summary(selection, lines.isEmpty);
+                              final order = CustomScrollView(
                                 key: const ValueKey('checkout-scroll'),
-                                child: viewport.maxWidth >= 680
-                                    ? Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Expanded(flex: 5, child: details),
-                                          const SizedBox(width: 24),
-                                          Expanded(flex: 6, child: order),
-                                        ],
-                                      )
-                                    : Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          details,
-                                          const SizedBox(height: 19),
-                                          order,
-                                        ],
+                                primary: false,
+                                slivers: [
+                                  if (!wide)
+                                    const SliverToBoxAdapter(
+                                      child: _OrderHeading(),
+                                    ),
+                                  const SliverToBoxAdapter(
+                                    child: Padding(
+                                      padding: EdgeInsets.only(
+                                        top: 12,
+                                        bottom: 6,
                                       ),
+                                      child: _OrderTitle(),
+                                    ),
+                                  ),
+                                  if (lines.isEmpty)
+                                    const SliverToBoxAdapter(
+                                      child: Text('Giỏ vé đang trống.'),
+                                    ),
+                                  SliverList.builder(
+                                    itemCount: lines.length,
+                                    itemBuilder: (context, index) {
+                                      final line = lines[index];
+                                      return _OrderLine(
+                                        line: line,
+                                        section: selection.sectionOf(
+                                          line.targetId,
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  if (lines.isNotEmpty)
+                                    SliverToBoxAdapter(
+                                      child: _Benefits(lines: lines),
+                                    ),
+                                  const SliverToBoxAdapter(
+                                    child: SizedBox(height: 12),
+                                  ),
+                                ],
+                              );
+                              if (!wide) {
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(child: order),
+                                    footer,
+                                  ],
+                                );
+                              }
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    flex: 5,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        const Expanded(
+                                          child: SingleChildScrollView(
+                                            child: _OrderHeading(),
+                                          ),
+                                        ),
+                                        footer,
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 26),
+                                  Expanded(flex: 6, child: order),
+                                ],
                               );
                             },
-                          ),
-                        ),
-                        StelliaSurface(
-                          radius: 16,
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(13, 9, 13, 11),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Wrap(
-                                  alignment: WrapAlignment.spaceBetween,
-                                  spacing: 10,
-                                  runSpacing: 4,
-                                  children: [
-                                    Text(
-                                      '${selection.ticketCount} vé',
-                                      style: const TextStyle(
-                                        color: StelliaPalette.secondaryText,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                    Text(
-                                      'Tổng cộng ${formatPrice(selection.totalPrice)}',
-                                      style: const TextStyle(
-                                        color: StelliaPalette.pink,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 5),
-                                const Text(
-                                  'Đặt vé mô phỏng cho đồ án · Không thanh toán thật.',
-                                  style: TextStyle(
-                                    color: StelliaPalette.secondaryText,
-                                    fontSize: 10,
-                                  ),
-                                ),
-                                if (_error case final String error)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 5),
-                                    child: Text(
-                                      error,
-                                      style: const TextStyle(
-                                        color: StelliaPalette.pink,
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                  ),
-                                const SizedBox(height: 8),
-                                CelestialAction(
-                                  key: const ValueKey('confirm-booking'),
-                                  label: _busy
-                                      ? 'Đang lưu…'
-                                      : 'Xác nhận đặt vé',
-                                  onPressed:
-                                      _busy || !selection.ready || lines.isEmpty
-                                      ? null
-                                      : _confirm,
-                                  icon: Icons.confirmation_number_outlined,
-                                ),
-                              ],
-                            ),
                           ),
                         ),
                       ],
@@ -221,6 +170,92 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       ),
     ),
   );
+
+  Widget _summary(SeatSelectionController selection, bool empty) =>
+      StelliaSurface(
+        radius: 16,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(13, 9, 13, 11),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 10,
+                runSpacing: 4,
+                children: [
+                  Text(
+                    '${selection.ticketCount} vé',
+                    style: const TextStyle(
+                      color: StelliaPalette.secondaryText,
+                      fontSize: 12,
+                    ),
+                  ),
+                  Text(
+                    'Tổng cộng ${formatPrice(selection.totalPrice)}',
+                    style: const TextStyle(
+                      color: StelliaPalette.pink,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              const Text(
+                'Đặt vé mô phỏng cho đồ án · Không thanh toán thật.',
+                style: TextStyle(
+                  color: StelliaPalette.secondaryText,
+                  fontSize: 10,
+                ),
+              ),
+              if (_error case final String error)
+                Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: Text(
+                    error,
+                    style: const TextStyle(
+                      color: StelliaPalette.pink,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 8),
+              CelestialAction(
+                key: const ValueKey('confirm-booking'),
+                label: _busy ? 'Đang lưu…' : 'Xác nhận đặt vé',
+                onPressed: _busy || !selection.ready || empty ? null : _confirm,
+                icon: Icons.confirmation_number_outlined,
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+class _OrderHeading extends StatelessWidget {
+  const _OrderHeading();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(top: 3, bottom: 12),
+        child: Text('Xác nhận đặt vé', style: StelliaType.title(39)),
+      ),
+      const _EventOrderHeader(),
+    ],
+  );
+}
+
+class _OrderTitle extends StatelessWidget {
+  const _OrderTitle();
+
+  @override
+  Widget build(BuildContext context) =>
+      Text('Vé đã chọn', style: StelliaType.title(29));
 }
 
 class _EventOrderHeader extends StatelessWidget {
@@ -320,20 +355,29 @@ class _OrderLine extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 3),
-                  Text(
-                    line is AdmissionTicket
-                        ? 'Khu đứng tự do · ${line.quantity} vé × ${formatPrice(line.price)}'
-                        : '${line.targetId} · ${line.zone.label}',
-                    style: const TextStyle(
-                      fontSize: 10,
-                      color: StelliaPalette.secondaryText,
-                    ),
+                  Wrap(
+                    spacing: 7,
+                    runSpacing: 2,
+                    children: [
+                      Text(
+                        line is AdmissionTicket
+                            ? 'Khu đứng tự do'
+                            : '${line.targetId} · ${line.zone.label}',
+                        style: _lineCaption,
+                      ),
+                      if (line is AdmissionTicket)
+                        Text(
+                          '${line.quantity} vé × ${formatPrice(line.price)}',
+                          style: _lineCaption,
+                        ),
+                    ],
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            Flexible(
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 74),
               child: Text(
                 formatPrice(line.subtotal),
                 textAlign: TextAlign.right,
@@ -341,6 +385,7 @@ class _OrderLine extends StatelessWidget {
                   color: material.accent,
                   fontWeight: FontWeight.w600,
                   fontSize: 12,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ),
@@ -349,6 +394,11 @@ class _OrderLine extends StatelessWidget {
       ),
     );
   }
+
+  static const _lineCaption = TextStyle(
+    fontSize: 10.5,
+    color: StelliaPalette.secondaryText,
+  );
 }
 
 class _Benefits extends StatelessWidget {
@@ -362,14 +412,31 @@ class _Benefits extends StatelessWidget {
     expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       for (final category in {for (final line in lines) line.zone}) ...[
-        Text(category.nameOnMap, style: StelliaType.caption),
-        const SizedBox(height: 4),
-        Text(
-          category.benefits.join(' · '),
-          style: const TextStyle(
-            color: StelliaPalette.secondaryText,
-            fontSize: 11,
-            height: 1.5,
+        StelliaSurface(
+          radius: 12,
+          child: Padding(
+            padding: const EdgeInsets.all(11),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  category.nameOnMap,
+                  style: StelliaType.caption.copyWith(
+                    color: TicketMaterial.forZone(category).accent,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                for (final benefit in category.benefits)
+                  Text(
+                    '•  $benefit',
+                    style: const TextStyle(
+                      color: StelliaPalette.secondaryText,
+                      fontSize: 11,
+                      height: 1.6,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 11),

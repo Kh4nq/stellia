@@ -8,6 +8,7 @@ import '../../design/ticket_material.dart';
 import '../event/event_controls.dart';
 import 'booking.dart';
 import 'digital_ticket.dart';
+import 'floating_ticket.dart';
 import 'ticket_face.dart';
 
 class TicketViewer extends StatefulWidget {
@@ -29,6 +30,7 @@ class _TicketViewerState extends State<TicketViewer>
     with TickerProviderStateMixin {
   late final _passes = DigitalTicket.issue(widget.booking);
   final _dragPose = ValueNotifier(Offset.zero);
+  final _held = ValueNotifier(false);
   late final _flip = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 510),
@@ -54,6 +56,7 @@ class _TicketViewerState extends State<TicketViewer>
   void _tilt(Offset point, Size size) {
     if (_reduce || _reverse || _flip.isAnimating) return;
     _settle.stop();
+    _held.value = true;
     _dragPose.value = Offset(
       (point.dx / size.width * 2 - 1).clamp(-1, 1).toDouble(),
       (point.dy / size.height * 2 - 1).clamp(-1, 1).toDouble(),
@@ -61,6 +64,7 @@ class _TicketViewerState extends State<TicketViewer>
   }
 
   void _rest() {
+    _held.value = false;
     if (_dragPose.value == Offset.zero) return;
     if (_reduce) {
       _dragPose.value = Offset.zero;
@@ -73,13 +77,19 @@ class _TicketViewerState extends State<TicketViewer>
   void _changeFace() {
     if (_flip.isAnimating) return;
     _settle.stop();
+    _held.value = true;
     _dragPose.value = Offset.zero;
     setState(() => _reverse = !_reverse);
     final endpoint = _reverse ? 1.0 : 0.0;
     if (_reduce) {
       _flip.value = endpoint;
+      _held.value = false;
     } else {
-      _flip.animateTo(endpoint, curve: Curves.easeInOutCubic);
+      _flip
+          .animateTo(endpoint, curve: Curves.easeInOutCubic)
+          .whenCompleteOrCancel(() {
+            if (mounted) _held.value = false;
+          });
     }
   }
 
@@ -87,6 +97,7 @@ class _TicketViewerState extends State<TicketViewer>
     final next = _index + delta;
     if (next < 0 || next >= _passes.length) return;
     _settle.stop();
+    _held.value = false;
     _dragPose.value = Offset.zero;
     _flip.value = 0;
     setState(() {
@@ -110,6 +121,7 @@ class _TicketViewerState extends State<TicketViewer>
     _settle.dispose();
     _flip.dispose();
     _dragPose.dispose();
+    _held.dispose();
     super.dispose();
   }
 
@@ -141,15 +153,18 @@ class _TicketViewerState extends State<TicketViewer>
               if (viewport.biggest.isEmpty) return const SizedBox.shrink();
               final wide = viewport.maxWidth >= 690;
               final field = wide
-                  ? math.min(viewport.maxWidth * .49, 465.0)
-                  : viewport.maxWidth - 38;
+                  ? math.min(viewport.maxWidth * .46, 415.0)
+                  : viewport.maxWidth - 62;
               final width = wide && viewport.maxHeight < 520
-                  ? field.clamp(206, 265).toDouble()
-                  : field.clamp(206, 380).toDouble();
+                  ? field.clamp(206, 272).toDouble()
+                  : field.clamp(206, 372).toDouble();
               final typeScale = MediaQuery.textScalerOf(context).scale(14) / 14;
               final height =
-                  math.max(390.0, width * 1.38) +
-                  math.max(0.0, typeScale - 1) * 285;
+                  math.max(
+                    _reverse ? 424.0 : 361.0,
+                    width * (_reverse ? 1.26 : 1.27),
+                  ) +
+                  math.max(0.0, typeScale - 1) * 240;
               final card = Center(child: _card(ticket, Size(width, height)));
               final controls = _controls(ticket, wide: wide);
               return CallbackShortcuts(
@@ -176,7 +191,7 @@ class _TicketViewerState extends State<TicketViewer>
                             EventHeader(
                               onBack: () => Navigator.maybePop(context),
                             ),
-                            const SizedBox(height: 13),
+                            SizedBox(height: wide ? 21 : 13),
                             if (wide)
                               Row(
                                 children: [
@@ -192,9 +207,9 @@ class _TicketViewerState extends State<TicketViewer>
                                   style: StelliaType.title(34),
                                 ),
                               ),
-                              const SizedBox(height: 16),
+                              const SizedBox(height: 23),
                               card,
-                              const SizedBox(height: 14),
+                              const SizedBox(height: 3),
                               controls,
                             ],
                             const SizedBox(height: 12),
@@ -214,53 +229,67 @@ class _TicketViewerState extends State<TicketViewer>
 
   Widget _card(DigitalTicket ticket, Size size) {
     final section = widget.sectionOf(ticket.targetId);
-    return SizedBox.fromSize(
-      key: const ValueKey('tilt-surface'),
-      size: size,
-      child: Semantics(
-        container: true,
-        label: 'Mặt vé',
-        child: MouseRegion(
-          onHover: (event) => _tilt(event.localPosition, size),
-          onExit: (_) => _rest(),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onPanStart: _reverse || _reduce
-                ? null
-                : (event) => _tilt(event.localPosition, size),
-            onPanUpdate: _reverse || _reduce
-                ? null
-                : (event) => _tilt(event.localPosition, size),
-            onPanEnd: _reverse || _reduce ? null : (_) => _rest(),
-            onPanCancel: _reverse || _reduce ? null : _rest,
-            child: AnimatedBuilder(
-              animation: Listenable.merge([_flip, _dragPose]),
+    return FloatingTicket(
+      key: ValueKey(ticket.id),
+      accent: TicketMaterial.forZone(ticket.zone).accent,
+      pose: _dragPose,
+      held: _held,
+      flat: _reverse,
+      groundGap: 33,
+      child: SizedBox.fromSize(
+        key: const ValueKey('tilt-surface'),
+        size: size,
+        child: Semantics(
+          container: true,
+          label: 'Mặt vé',
+          child: MouseRegion(
+            onHover: (event) => _tilt(event.localPosition, size),
+            onExit: (_) => _rest(),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanStart: _reverse || _reduce
+                  ? null
+                  : (event) => _tilt(event.localPosition, size),
+              onPanUpdate: _reverse || _reduce
+                  ? null
+                  : (event) => _tilt(event.localPosition, size),
+              onPanEnd: _reverse || _reduce ? null : (_) => _rest(),
+              onPanCancel: _reverse || _reduce ? null : _rest,
               child: AnimatedBuilder(
-                animation: _flip,
-                builder: (context, _) => TicketFace(
-                  key: ValueKey('${ticket.id}-${_flip.value >= .5}'),
-                  ticket: ticket,
-                  section: section,
-                  reverse: _flip.value >= .5,
-                  pose: _dragPose,
+                animation: Listenable.merge([_flip, _dragPose]),
+                child: AnimatedBuilder(
+                  animation: _flip,
+                  builder: (context, _) => TicketFace(
+                    key: ValueKey('${ticket.id}-${_flip.value >= .5}'),
+                    ticket: ticket,
+                    section: section,
+                    reverse: _flip.value >= .5,
+                    pose: _dragPose,
+                  ),
                 ),
+                builder: (context, child) {
+                  final pose = _dragPose.value;
+                  final halfTurn = _flip.value >= .5
+                      ? _flip.value - 1
+                      : _flip.value;
+                  final flipAngle = halfTurn * math.pi;
+                  final fit =
+                      1 -
+                      math.sin(flipAngle).abs() * .083 -
+                      pose.distance * .019;
+                  return Transform(
+                    key: const ValueKey('ticket-perspective'),
+                    alignment: Alignment.center,
+                    transformHitTests: false,
+                    transform: Matrix4.identity()
+                      ..setEntry(3, 2, .00125)
+                      ..rotateX(-pose.dy * .20)
+                      ..rotateY(flipAngle + pose.dx * .28)
+                      ..scaleByDouble(fit, fit, 1, 1),
+                    child: child,
+                  );
+                },
               ),
-              builder: (context, child) {
-                final pose = _dragPose.value;
-                final halfTurn = _flip.value >= .5
-                    ? _flip.value - 1
-                    : _flip.value;
-                return Transform(
-                  key: const ValueKey('ticket-perspective'),
-                  alignment: Alignment.center,
-                  transformHitTests: false,
-                  transform: Matrix4.identity()
-                    ..setEntry(3, 2, .0017)
-                    ..rotateX(-pose.dy * .24)
-                    ..rotateY(halfTurn * math.pi + pose.dx * .27),
-                  child: child,
-                );
-              },
             ),
           ),
         ),

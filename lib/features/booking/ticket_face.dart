@@ -26,97 +26,130 @@ class TicketFace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final material = TicketMaterial.forZone(ticket.zone);
-    return PhysicalShape(
-      clipper: const _PassOutline(),
-      clipBehavior: Clip.antiAlias,
-      color: material.base,
-      shadowColor: Colors.black,
-      elevation: 14,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: reverse
-                  ? LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        material.base,
-                        StelliaPalette.midnight,
-                        material.base,
-                      ],
-                    )
-                  : material.surface,
+    const outline = _PassOutline();
+    return Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
+      children: [
+        if (!reverse)
+          Transform.translate(
+            offset: const Offset(1.3, 3.3),
+            child: ClipPath(
+              clipper: outline,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      material.base,
+                      material.foil,
+                      material.metal,
+                      material.base,
+                    ],
+                    stops: const [0, .35, .62, 1],
+                  ),
+                ),
+              ),
             ),
           ),
-          if (!reverse) ...[
-            FractionallySizedBox(
-              alignment: Alignment.topCenter,
-              heightFactor: .65,
-              widthFactor: 1,
-              child: ClipRect(
-                child: AnimatedBuilder(
-                  animation: pose,
+        ClipPath(
+          clipper: outline,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color.lerp(
+                        material.base,
+                        material.metal,
+                        reverse ? .37 : .67,
+                      )!,
+                      const Color(0xFF111426),
+                      const Color(0xFF0D0F20),
+                    ],
+                    stops: const [0, .58, 1],
+                  ),
+                ),
+              ),
+              if (!reverse) ...[
+                FractionallySizedBox(
+                  alignment: Alignment.topCenter,
+                  heightFactor: .72,
+                  widthFactor: 1,
                   child: RepaintBoundary(
-                    child: TicketArtwork(material: material),
+                    child: ShaderMask(
+                      blendMode: BlendMode.dstIn,
+                      shaderCallback: (bounds) => const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.white,
+                          Colors.white,
+                          Color(0xD0FFFFFF),
+                          Color(0x00FFFFFF),
+                        ],
+                        stops: [0, .43, .64, 1],
+                      ).createShader(bounds),
+                      child: TicketArtwork(material: material),
+                    ),
                   ),
-                  builder: (_, child) => Transform.translate(
-                    offset: pose.value * -6,
-                    child: Transform.scale(scale: 1.08, child: child),
+                ),
+                RepaintBoundary(
+                  child: CustomPaint(painter: _Foil(material, pose)),
+                ),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0x87090C18),
+                        Color(0x10090C18),
+                        Color(0x00090C18),
+                        Color(0x80090C18),
+                        Color(0xC2090C18),
+                      ],
+                      stops: [0, .16, .38, .67, 1],
+                    ),
+                  ),
+                ),
+              ],
+              IgnorePointer(
+                child: RepaintBoundary(
+                  child: CustomPaint(painter: _Engraving(material, reverse)),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 15, 18, 15),
+                child: LayoutBuilder(
+                  builder: (context, box) => SingleChildScrollView(
+                    primary: false,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: box.maxHeight),
+                      child: reverse
+                          ? _Reverse(
+                              ticket: ticket,
+                              section: section,
+                              material: material,
+                            )
+                          : IntrinsicHeight(
+                              child: _Front(
+                                ticket: ticket,
+                                section: section,
+                                material: material,
+                              ),
+                            ),
+                    ),
                   ),
                 ),
               ),
-            ),
-            RepaintBoundary(child: CustomPaint(painter: _Foil(material, pose))),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0x71090C18),
-                    Color(0x00090C18),
-                    Color(0x00090C18),
-                    Color(0xF0090C18),
-                    Color(0xDD090C18),
-                  ],
-                  stops: [0, .24, .43, .70, 1],
-                ),
-              ),
-            ),
-          ],
-          IgnorePointer(
-            child: RepaintBoundary(
-              child: CustomPaint(painter: _Engraving(material, reverse)),
-            ),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 15, 20, 14),
-            child: LayoutBuilder(
-              builder: (context, box) => SingleChildScrollView(
-                primary: false,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: box.maxHeight),
-                  child: IntrinsicHeight(
-                    child: reverse
-                        ? _Reverse(
-                            ticket: ticket,
-                            section: section,
-                            material: material,
-                          )
-                        : _Front(
-                            ticket: ticket,
-                            section: section,
-                            material: material,
-                          ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -233,23 +266,29 @@ class _Reverse extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
+    mainAxisAlignment: MainAxisAlignment.center,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       _PassHeader(material: material, label: 'DEMO'),
-      const SizedBox(height: 10),
-      Text('Thông tin vé', style: StelliaType.title(31)),
       const SizedBox(height: 8),
+      Text('Thông tin vé', style: StelliaType.title(31)),
+      const SizedBox(height: 5),
       const Text(
         StelliaEvent.name,
-        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
       ),
-      const SizedBox(height: 5),
       Text(
         '${StelliaEvent.dateLabel} · ${StelliaEvent.timeLabel} ${StelliaEvent.offsetLabel}',
         style: _meta,
       ),
       const Text('${StelliaEvent.venue} · ${StelliaEvent.city}', style: _meta),
-      const SizedBox(height: 8),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: SizedBox(
+          height: 1,
+          child: CustomPaint(painter: _Perforation(material.accent)),
+        ),
+      ),
       Text(
         '${ticket.zone.nameOnMap} · ${ticket.zone.label}',
         style: TextStyle(
@@ -259,24 +298,32 @@ class _Reverse extends StatelessWidget {
         ),
       ),
       Text('$section · ${ticket.seatId ?? 'Khu đứng tự do'}', style: _meta),
-      Text(ticket.zone.entryName, style: _meta),
-      const SizedBox(height: 8),
-      const Text(
-        'Mã vé',
-        style: TextStyle(color: StelliaPalette.secondaryText, fontSize: 9),
-      ),
+      Text(ticket.zone.entrance, style: _meta),
+      const SizedBox(height: 7),
+      const Text('Mã vé', style: _meta),
       Text(
         ticket.id,
         key: const ValueKey('ticket-identifier'),
         style: const TextStyle(
           fontSize: 9,
           fontWeight: FontWeight.w600,
-          height: 1.4,
+          height: 1.25,
         ),
       ),
-      const Spacer(),
-      const SizedBox(height: 8),
-      Center(child: DemoQr(payload: ticket.qrPayload)),
+      const SizedBox(height: 12),
+      Center(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: const Color(0xE9F5EDF9),
+            border: Border.all(color: material.accent),
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(5),
+            child: DemoQr(payload: ticket.qrPayload),
+          ),
+        ),
+      ),
       const SizedBox(height: 8),
       const Text(
         'Vé mô phỏng · Không có giá trị vào cổng',
@@ -288,7 +335,7 @@ class _Reverse extends StatelessWidget {
 
   static const _meta = TextStyle(
     fontSize: 10.5,
-    height: 1.5,
+    height: 1.39,
     color: StelliaPalette.secondaryText,
   );
 }
@@ -355,7 +402,7 @@ class _DemoQrState extends State<DemoQr> {
     label: 'Mã QR vé mô phỏng',
     child: RepaintBoundary(
       child: CustomPaint(
-        size: const Size.square(146),
+        size: const Size.square(158),
         painter: _QrModules(_image),
       ),
     ),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/stellia_style.dart';
+import '../../design/celestial_action.dart';
 import '../event/stellia_event.dart';
 import '../booking/ticket_format.dart';
 import 'admission_editor.dart';
@@ -102,7 +103,8 @@ Future<TicketSheetResult?> showTicketSheet(
                         children: [
                           _TicketTotals(selection: selection),
                           const SizedBox(height: 6),
-                          StelliaAction(
+                          CelestialAction(
+                            compact: true,
                             label: 'Tiếp tục đặt vé',
                             icon: Icons.arrow_forward_rounded,
                             onPressed: selection.ticketCount == 0
@@ -259,7 +261,8 @@ class _TicketSummaryState extends State<TicketSummary> {
                     child: const Text('Thử tải lại vé'),
                   ),
                 ] else
-                  StelliaAction(
+                  CelestialAction(
+                    compact: true,
                     onPressed: selection.ticketCount == 0
                         ? null
                         : widget.onExpand,

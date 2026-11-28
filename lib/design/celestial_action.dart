@@ -8,11 +8,13 @@ class CelestialAction extends StatefulWidget {
     required this.label,
     required this.onPressed,
     this.icon = Icons.arrow_forward_rounded,
+    this.compact = false,
     super.key,
   });
   final String label;
   final VoidCallback? onPressed;
   final IconData icon;
+  final bool compact;
 
   @override
   State<CelestialAction> createState() => _CelestialActionState();
@@ -29,7 +31,8 @@ class _CelestialActionState extends State<CelestialAction>
   bool _entered = false;
 
   void _shine() {
-    if (widget.onPressed != null &&
+    if (!widget.compact &&
+        widget.onPressed != null &&
         !MediaQuery.disableAnimationsOf(context) &&
         TickerMode.valuesOf(context).enabled) {
       _sweep.forward(from: 0);
@@ -113,7 +116,7 @@ class _CelestialActionState extends State<CelestialAction>
               borderRadius: corners,
               child: Stack(
                 children: [
-                  if (active && !reduce)
+                  if (active && !reduce && !widget.compact)
                     Positioned.fill(
                       child: IgnorePointer(
                         child: RepaintBoundary(
@@ -121,7 +124,7 @@ class _CelestialActionState extends State<CelestialAction>
                         ),
                       ),
                     ),
-                  if (active)
+                  if (active && !widget.compact)
                     const Positioned(
                       top: 7,
                       right: 13,
@@ -134,10 +137,13 @@ class _CelestialActionState extends State<CelestialAction>
                     style: TextButton.styleFrom(
                       foregroundColor: StelliaPalette.ink,
                       disabledForegroundColor: StelliaPalette.secondaryText,
-                      minimumSize: const Size.fromHeight(50),
-                      padding: const EdgeInsets.symmetric(
+                      minimumSize: Size.fromHeight(widget.compact ? 42 : 50),
+                      tapTargetSize: widget.compact
+                          ? MaterialTapTargetSize.shrinkWrap
+                          : null,
+                      padding: EdgeInsets.symmetric(
                         horizontal: 17,
-                        vertical: 12,
+                        vertical: widget.compact ? 8 : 12,
                       ),
                       shape: const RoundedRectangleBorder(
                         borderRadius: corners,

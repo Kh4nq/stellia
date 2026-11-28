@@ -184,7 +184,7 @@ void main() {
     await tester.pumpAndSettle();
     await wheel(tester, seatPoint(tester, first), -320);
     await tester.pumpAndSettle();
-      await tester.drag(map, const Offset(14, -22));
+    await tester.drag(map, const Offset(14, -22));
     await tester.pumpAndSettle();
     await tester.tapAt(seatPoint(tester, first));
     await tester.pump();
@@ -259,7 +259,7 @@ void main() {
       await tester.tap(find.text('VIP'));
       await tester.pumpAndSettle();
       expect(find.text('Lunar · VIP'), findsOneWidget);
-      expect(find.text('990.000 ₫'), findsOneWidget);
+      expect(find.text('990.000\u00a0₫'), findsOneWidget);
       expect(painter(tester).filter.value, SeatZone.vip);
 
       await tester.tapAt(seatPoint(tester, 'ORBIT-A'));
@@ -269,7 +269,7 @@ void main() {
       await tester.pump();
       expect(painter(tester).selection.selectedIds, ['VIP-A-B02']);
       expect(painter(tester).selection.quantityFor(orbit), 1);
-      expect(find.text('2.390.000 ₫'), findsOneWidget);
+      expect(find.text('2.390.000\u00a0₫'), findsOneWidget);
       await tester.tap(find.text('Phổ thông'));
       await tester.pump();
       expect(find.text('Star · Phổ thông'), findsOneWidget);
@@ -297,7 +297,7 @@ void main() {
       expect(find.text('VIP-A-B05'), findsNothing);
       await tester.pump(const Duration(milliseconds: 1));
       expect(find.text('VIP-A-B05'), findsOneWidget);
-      expect(find.text('1.400.000 ₫ · Còn trống'), findsOneWidget);
+      expect(find.text('1.400.000\u00a0₫ · Còn trống'), findsOneWidget);
       expect(painter(tester).inspection.hovered?.id, 'VIP-A-B05');
       expectAnchored(tester, 'VIP-A-B05');
 
@@ -388,7 +388,7 @@ void main() {
       expect(bubble, findsNothing);
       await tester.pump(const Duration(milliseconds: 450));
       expectAnchored(tester, lower);
-      expect(find.text('690.000 ₫ · Đang chọn'), findsOneWidget);
+      expect(find.text('690.000\u00a0₫ · Đang chọn'), findsOneWidget);
     },
   );
 
@@ -415,7 +415,7 @@ void main() {
       final target = seatPoint(tester, id);
       await mouse.moveTo(target);
       await tester.pump(const Duration(milliseconds: 450));
-      expect(find.text('990.000 ₫ · 75 / 80 vé còn'), findsOneWidget);
+      expect(find.text('990.000\u00a0₫ · 75 / 80 vé còn'), findsOneWidget);
       expect(find.text('1 vé của bạn'), findsOneWidget);
       expect(
         (tester.getCenter(find.text('Orbit A')).dy - target.dy).abs(),
@@ -454,12 +454,12 @@ void main() {
     final clippedCard = tester.getRect(card);
     expect(visible.contains(clippedCard.bottomRight), isTrue);
     expect(painter(tester).selection.selectedIds, [available]);
-    expect(find.text('690.000 ₫ · Đang chọn'), findsOneWidget);
+    expect(find.text('690.000\u00a0₫ · Đang chọn'), findsOneWidget);
 
     await tester.tapAt(seatPoint(tester, available));
     await tester.pump();
     expectAnchored(tester, available);
-    expect(find.text('690.000 ₫ · Còn trống'), findsOneWidget);
+    expect(find.text('690.000\u00a0₫ · Còn trống'), findsOneWidget);
     expect(painter(tester).selection.selectedIds, isEmpty);
 
     const booked = 'VIP-A-A01';
@@ -468,7 +468,7 @@ void main() {
       await tester.tapAt(seatPoint(tester, id));
       await tester.pump();
       expectAnchored(tester, id);
-      expect(find.text('1.400.000 ₫ · $status'), findsOneWidget);
+      expect(find.text('1.400.000\u00a0₫ · $status'), findsOneWidget);
       expect(painter(tester).selection.selectedIds, isEmpty);
     }
 
@@ -698,7 +698,7 @@ void main() {
         await tester.tap(find.text('Tiếp tục đặt vé'));
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('confirm-booking')), findsOneWidget);
-        expect(find.text('Tổng cộng 4.370.000 ₫'), findsOneWidget);
+        expect(find.text('Tổng cộng 4.370.000\u00a0₫'), findsOneWidget);
       }
 
       await openConfirmation();
@@ -753,10 +753,16 @@ void main() {
       await tester.pump();
       expect(find.text('Chưa chọn vé'), findsOneWidget);
       expectAnchored(tester, 'VIP-A-B02');
-      expect(find.text('1.400.000 ₫ · Đã đặt · Vé của bạn'), findsOneWidget);
+      expect(
+        find.text('1.400.000\u00a0₫ · Đã đặt · Vé của bạn'),
+        findsOneWidget,
+      );
       await tester.longPressAt(seatPoint(tester, 'VIP-A-B02'));
       await tester.pump();
-      expect(find.text('1.400.000 ₫ · Đã đặt · Vé của bạn'), findsOneWidget);
+      expect(
+        find.text('1.400.000\u00a0₫ · Đã đặt · Vé của bạn'),
+        findsOneWidget,
+      );
       await tester.tap(history);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Orbit × 3 · Lunar × 1'));
@@ -781,7 +787,10 @@ void main() {
       expect(located.camera.zoom, 1);
       expect(located.selection.selectedIds, isEmpty);
       expectAnchored(tester, 'VIP-A-B02');
-      expect(find.text('1.400.000 ₫ · Đã đặt · Vé của bạn'), findsOneWidget);
+      expect(
+        find.text('1.400.000\u00a0₫ · Đã đặt · Vé của bạn'),
+        findsOneWidget,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
@@ -815,7 +824,7 @@ void main() {
       expect(find.text('Chọn vị trí'), findsOneWidget);
       expect(find.text('320 chỗ'), findsOneWidget);
       expect(find.text('Chưa chọn vé'), findsOneWidget);
-      expect(find.text('0 ₫'), findsOneWidget);
+      expect(find.text('0\u00a0₫'), findsOneWidget);
       expect(map, findsOneWidget);
     },
   );
@@ -956,18 +965,38 @@ void main() {
   );
 
   testWidgets(
+    'Short filtered Arena keeps navigation pinned while the legend scrolls',
+    (tester) async {
+      await launchAppArena(tester);
+      tester.view.physicalSize = const Size(320, 568);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('VIP'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cổng Lunar VIP'), findsOneWidget);
+      await tester.dragFrom(const Offset(16, 390), const Offset(0, -200));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Bị khóa'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bị khóa').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Quay lại').hitTestable(), findsOneWidget);
+      expect(history.hitTestable(), findsOneWidget);
+      expect(find.text('Chưa chọn vé').hitTestable(), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'Taps toggle available seats, update totals, and ignore unavailable positions',
     (tester) async {
       await launch(tester);
       await tester.tapAt(seatPoint(tester, 'VIP-A-B02'));
       await tester.pump();
       expect(find.text('01 vé đã chọn'), findsOneWidget);
-      expect(find.text('1.400.000 ₫'), findsOneWidget);
+      expect(find.text('1.400.000\u00a0₫'), findsOneWidget);
 
       await chooseOrbit(tester);
       await tester.pump();
       expect(find.text('02 vé đã chọn'), findsOneWidget);
-      expect(find.text('2.390.000 ₫'), findsOneWidget);
+      expect(find.text('2.390.000\u00a0₫'), findsOneWidget);
 
       await tester.tapAt(seatPoint(tester, 'VIP-A-A01')); // Booked.
       await tester.tapAt(seatPoint(tester, 'VIP-A-B06')); // Locked.
@@ -975,12 +1004,12 @@ void main() {
       await tester.pump();
       expect(painter(tester).selection.selectedIds, ['VIP-A-B02']);
       expect(painter(tester).selection.quantityFor(orbit), 1);
-      expect(find.text('2.390.000 ₫'), findsOneWidget);
+      expect(find.text('2.390.000\u00a0₫'), findsOneWidget);
 
       await tester.tapAt(seatPoint(tester, 'VIP-A-B02'));
       await tester.pump();
       expect(find.text('01 vé đã chọn'), findsOneWidget);
-      expect(find.text('990.000 ₫'), findsOneWidget);
+      expect(find.text('990.000\u00a0₫'), findsOneWidget);
     },
   );
 
@@ -1019,7 +1048,7 @@ void main() {
       expect(painter(tester).selection.selectedIds, ['VIP-A-B05']);
 
       final beforeReset = camera.zoom;
-      expect(find.text('1.400.000 ₫'), findsOneWidget);
+      expect(find.text('1.400.000\u00a0₫'), findsOneWidget);
       await tester.tap(resetControl);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 80));
@@ -1042,7 +1071,7 @@ void main() {
       await tester.pump();
       expect(painter(tester).selection.selectedIds, ['VIP-A-B05']);
       expect(find.text('01 vé đã chọn'), findsOneWidget);
-      expect(find.text('1.400.000 ₫'), findsOneWidget);
+      expect(find.text('1.400.000\u00a0₫'), findsOneWidget);
     },
   );
 }

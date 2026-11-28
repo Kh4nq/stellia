@@ -125,9 +125,13 @@ class _LineupScreenState extends State<LineupScreen> {
                               Text(
                                 'Dàn nghệ sĩ',
                                 textAlign: TextAlign.center,
-                                style: StelliaType.title(47),
+                                style: StelliaType.title(
+                                  viewport.maxHeight < 640 ? 39 : 47,
+                                ),
                               ),
-                              const SizedBox(height: 16),
+                              SizedBox(
+                                height: viewport.maxHeight < 640 ? 9 : 16,
+                              ),
                               _gallery(height),
                               const SizedBox(height: 13),
                               Padding(
@@ -200,7 +204,7 @@ class _LineupScreenState extends State<LineupScreen> {
                       vertical: 6,
                     ),
                     child: AspectRatio(
-                      aspectRatio: .82,
+                      aspectRatio: .70,
                       child: Transform.translate(
                         offset: Offset(
                           reduce ? 0 : difference.clamp(-1, 1) * 12,
