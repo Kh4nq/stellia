@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'dart:ui' show Picture;
 
 import 'package:flutter/animation.dart';
@@ -22,6 +24,7 @@ class SeatMapPainter extends CustomPainter {
     this.pulse, {
     this.spotlight,
     this.emphasis,
+    this.interacting,
   }) : venue = selection.venue,
        super(
          repaint: Listenable.merge([
@@ -32,6 +35,7 @@ class SeatMapPainter extends CustomPainter {
            locatedId,
            pulse,
            spotlight,
+           interacting,
          ]),
        );
 
@@ -43,8 +47,76 @@ class SeatMapPainter extends CustomPainter {
   final Animation<double> pulse;
   final Animation<double>? spotlight;
   final double Function(SeatZone)? emphasis;
+  final ValueListenable<bool>? interacting;
   final Venue venue;
+  static const _adaptiveLod = bool.fromEnvironment(
+    'STELLIA_ADAPTIVE_LOD',
+    defaultValue: true,
+  );
+  static const _rasterCache = bool.fromEnvironment(
+    'STELLIA_RASTER_CACHE',
+    defaultValue: true,
+  );
   Picture? _scene;
+  ui.Image? _sceneImage;
+  Rect? _sceneImageBounds;
+  bool _cacheAttempted = false;
+  bool _disposed = false;
+  final _imagePaint = Paint()..filterQuality = ui.FilterQuality.low;
+
+  // Keep the vector picture authoritative. The bounded raster is used only
+  // during gestures, then full vector fidelity is restored.
+  Future<void> _prepareSceneImage(Picture scene) async {
+    _cacheAttempted = true;
+    final bounds = (Offset.zero & venue.size).inflate(12);
+    final scale = math.min(
+      3.0,
+      2048.0 / math.max(bounds.width, bounds.height),
+    );
+    if (scale <= 0 || !scale.isFinite) return;
+    final width = (bounds.width * scale).ceil();
+    final height = (bounds.height * scale).ceil();
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)
+      ..scale(scale)
+      ..translate(-bounds.left, -bounds.top)
+      ..drawPicture(scene);
+    final picture = recorder.endRecording();
+    try {
+      final image = await picture.toImage(width, height);
+      if (_disposed) {
+        image.dispose();
+        return;
+      }
+      _sceneImage = image;
+      _sceneImageBounds = Rect.fromLTWH(
+        bounds.left, bounds.top, width / scale, height / scale,
+      );
+    } catch (_) {
+      // Unsupported renderer or allocation failure: retain vector rendering.
+    } finally {
+      picture.dispose();
+    }
+  }
+
+  void _paintScene(Canvas canvas, bool moving) {
+    final scene = _scene ??= ArenaArt(venue).record();
+    if (_rasterCache && moving) {
+      final image = _sceneImage;
+      final bounds = _sceneImageBounds;
+      if (image != null && bounds != null) {
+        canvas.drawImageRect(
+          image,
+          Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+          bounds,
+          _imagePaint,
+        );
+        return;
+      }
+      if (!_cacheAttempted) unawaited(_prepareSceneImage(scene));
+    }
+    canvas.drawPicture(scene);
+  }
   late final _marks = [for (final seat in venue.positions) _SeatMark(seat)];
   late final _floors = [for (final zone in venue.admissions) _FloorLabel(zone)];
   late final _decks = [for (final deck in venue.decks) _DeckLighting(deck)];
@@ -107,7 +179,9 @@ class SeatMapPainter extends CustomPainter {
     canvas.clipRect(Offset.zero & size);
     canvas.translate(transform.origin.dx, transform.origin.dy);
     canvas.scale(transform.scale);
-    canvas.drawPicture(_scene ??= ArenaArt(venue).record());
+    final moving = interacting?.value ?? false;
+    final simple = moving && _adaptiveLod;
+    _paintScene(canvas, moving);
 
     final orbitLight = _lightFor(SeatZone.standing);
     final vipLight = _lightFor(SeatZone.vip);
@@ -131,7 +205,9 @@ class SeatMapPainter extends CustomPainter {
     final target = locatedId.value;
     final hovered = inspection.hovered;
     final wave = (math.sin(pulse.value * math.pi * 6) + 1) / 2;
-    final detail = ((transform.scale - 1.15) / 0.95).clamp(0.0, 1.0);
+    final detail = simple
+        ? 0.0
+        : ((transform.scale - 1.15) / 0.95).clamp(0.0, 1.0);
     for (final item in _floors) {
       final zone = item.zone;
       if (!visible.overlaps(zone.bounds)) continue;
@@ -188,7 +264,7 @@ class SeatMapPainter extends CustomPainter {
       final available =
           !owned && seat.availability == SeatAvailability.available;
       if (selected) canvas.drawPath(mark.outline, _halo);
-      if (vip) {
+      if (vip && !simple) {
         canvas.drawPath(mark.riser, _chairRiser);
       }
       final color = selected
@@ -197,7 +273,7 @@ class SeatMapPainter extends CustomPainter {
           ? StelliaPalette.booked
           : mark.color;
       _fill.color = _lit(color, alpha);
-      if (available && !selected) {
+      if (available && !selected && !simple) {
         _fill.shader = mark.benchSheen;
       }
       canvas.drawPath(mark.top, _fill);
@@ -215,7 +291,7 @@ class SeatMapPainter extends CustomPainter {
                     ? _bookedTrim
                     : mark.trimColor)
                 .withAlpha(alpha);
-        canvas.drawPath(chair.frame, _detail);
+        if (!simple) canvas.drawPath(chair.frame, _detail);
         _detail.color = _detail.color.withAlpha((alpha * detail).round());
         if (detail > 0) canvas.drawPath(chair.bevel, _detail);
       } else {
@@ -263,9 +339,12 @@ class SeatMapPainter extends CustomPainter {
       oldDelegate.inspection != inspection ||
       oldDelegate.locatedId != locatedId ||
       oldDelegate.spotlight != spotlight ||
-      oldDelegate.pulse != pulse;
+      oldDelegate.pulse != pulse ||
+      oldDelegate.interacting != interacting;
 
   void dispose() {
+    _disposed = true;
+    _sceneImage?.dispose();
     _scene?.dispose();
     for (final zone in _floors) {
       zone.dispose();
