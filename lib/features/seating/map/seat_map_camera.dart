@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 
 class SeatMapTransform {
   const SeatMapTransform({
@@ -27,6 +28,11 @@ class SeatMapCamera extends ChangeNotifier {
   final Size venueSize;
   Offset _worldCenter;
   double _zoom = minZoom;
+  int? _pendingFrame;
+  static const _coalescing = bool.fromEnvironment(
+    'STELLIA_FRAME_COALESCING',
+    defaultValue: true,
+  );
 
   double get zoom => _zoom;
 
@@ -52,6 +58,7 @@ class SeatMapCamera extends ChangeNotifier {
     Offset previous,
     Offset next, {
     double scaleBy = 1,
+    bool deferNotification = false,
   }) {
     if (viewport.isEmpty) return;
     final world = transformFor(viewport).viewportToWorld(previous);
@@ -64,15 +71,49 @@ class SeatMapCamera extends ChangeNotifier {
       targetCenter,
       zoom,
     ).viewportToWorld(viewportCenter);
-    setPose(boundedCenter, zoom);
+    setPose(boundedCenter, zoom, deferNotification: deferNotification);
   }
 
-  void setPose(Offset worldCenter, double requestedZoom) {
+  void setPose(
+    Offset worldCenter,
+    double requestedZoom, {
+    bool deferNotification = false,
+  }) {
     final zoom = requestedZoom.clamp(minZoom, maxZoom);
     if (_worldCenter == worldCenter && _zoom == zoom) return;
     _worldCenter = worldCenter;
     _zoom = zoom;
+    if (deferNotification && _coalescing) {
+      // Update the pose synchronously so consecutive pointer events compose
+      // correctly. Only listener notifications are deferred to the next frame.
+      _pendingFrame ??= SchedulerBinding.instance.scheduleFrameCallback((_) {
+        _pendingFrame = null;
+        notifyListeners();
+      });
+    } else {
+      _cancelPendingFrame();
+      notifyListeners();
+    }
+  }
+
+  void _cancelPendingFrame() {
+    final frame = _pendingFrame;
+    if (frame == null) return;
+    SchedulerBinding.instance.cancelFrameCallbackWithId(frame);
+    _pendingFrame = null;
+  }
+
+  // Deliver the last pose before a gesture ends or a new interaction begins.
+  void flushPendingNotification() {
+    if (_pendingFrame == null) return;
+    _cancelPendingFrame();
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _cancelPendingFrame();
+    super.dispose();
   }
 
   SeatMapTransform _transform(Size viewport, Offset worldCenter, double zoom) {
