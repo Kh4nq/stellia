@@ -39,6 +39,8 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
   late final _camera = SeatMapCamera(widget.selection.venue.size);
   final _inspection = SeatMapInspection();
   final _locatedId = ValueNotifier<String?>(null);
+  final _interacting = ValueNotifier<bool>(false);
+  Timer? _wheelIdle;
   late final _painter = SeatMapPainter(
     _camera,
     widget.selection,
@@ -48,6 +50,7 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
     _pulse,
     spotlight: _spotlight,
     emphasis: _emphasisFor,
+    interacting: _interacting,
   );
   late final AnimationController _spotlight;
   late SeatZone? _spotlightTarget = widget.filter.value;
@@ -256,8 +259,19 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
     _inspection.clear();
   }
 
+  void _finishInteraction() {
+    _wheelIdle?.cancel();
+    _wheelIdle = null;
+    _camera.flushPendingNotification();
+    _interacting.value = false;
+  }
+
   void _pointerDown(PointerDownEvent event, Size viewport) {
     if (event.buttons != kPrimaryButton) return;
+    _wheelIdle?.cancel();
+    _wheelIdle = null;
+    _camera.flushPendingNotification();
+    if (_pointers.isEmpty) _interacting.value = false;
     dismissInformation();
     _stopReset();
     _pointers[event.pointer] = event.localPosition;
@@ -288,8 +302,15 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
       }
       _clearInspection();
       _tapOrigin = null;
-      _camera.moveFocalPoint(viewport, start ?? previous, current);
+      _interacting.value = true;
+      _camera.moveFocalPoint(
+        viewport,
+        start ?? previous,
+        current,
+        deferNotification: true,
+      );
     } else if (_pointers.length == 2) {
+      _interacting.value = true;
       final other = _pointers.entries
           .firstWhere((entry) => entry.key != event.pointer)
           .value;
@@ -302,12 +323,14 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
         scaleBy: previousSpan > 1 && currentSpan > 1
             ? currentSpan / previousSpan
             : 1,
+        deferNotification: true,
       );
     }
   }
 
   void _pointerUp(PointerUpEvent event, Size viewport) {
     if (_pointers.remove(event.pointer) == null) return;
+    if (_pointers.isEmpty) _finishInteraction();
     _longPress?.cancel();
     final origin = _tapOrigin;
     _tapOrigin = null;
@@ -339,6 +362,7 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
 
   void _pointerCancel(PointerCancelEvent event) {
     if (_pointers.remove(event.pointer) != null) {
+      if (_pointers.isEmpty) _finishInteraction();
       _tapOrigin = null;
       _clearInspection();
     }
@@ -356,7 +380,19 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
     dismissInformation();
     _stopReset();
     _tapOrigin = null;
-    _camera.moveFocalPoint(viewport, focalPoint, focalPoint, scaleBy: scaleBy);
+    _interacting.value = true;
+    _camera.moveFocalPoint(
+      viewport,
+      focalPoint,
+      focalPoint,
+      scaleBy: scaleBy,
+      deferNotification: true,
+    );
+    _wheelIdle?.cancel();
+    _wheelIdle = Timer(const Duration(milliseconds: 140), () {
+      _wheelIdle = null;
+      if (_pointers.isEmpty) _finishInteraction();
+    });
   }
 
   void _stopReset() {
@@ -364,6 +400,7 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
   }
 
   void _resetView(Size viewport) {
+    _finishInteraction();
     _resetCenter = _camera
         .transformFor(viewport)
         .viewportToWorld(viewport.center(Offset.zero));
@@ -387,8 +424,10 @@ class InteractiveSeatMapState extends State<InteractiveSeatMap>
     _camera.removeListener(_clearInspection);
     _longPress?.cancel();
     _locatorTimer?.cancel();
+    _wheelIdle?.cancel();
     _reset.dispose();
     _painter.dispose();
+    _interacting.dispose();
     _camera.dispose();
     _pulse.dispose();
     _spotlight.dispose();
