@@ -1,5 +1,7 @@
 import 'dart:js_interop';
 
+import 'booking_lock.dart' as fallback;
+
 @JS('navigator.locks')
 external _LockManager? get _locks;
 
@@ -10,7 +12,7 @@ extension type _LockManager(JSObject _) implements JSObject {
 Future<T> runBookingTransaction<T>(Future<T> Function() action) async {
   final locks = _locks;
   if (locks == null) {
-    throw StateError('This browser cannot lock local booking storage');
+    return fallback.runBookingTransaction(action);
   }
   late T value;
   (Object, StackTrace)? failure;
