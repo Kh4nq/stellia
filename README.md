@@ -6,7 +6,7 @@ Stellia is an individual midterm project for the Mobile Application Development 
 
 The main feature is an interactive seating map drawn on a single Canvas. Users can explore the arena, select seats or standing tickets, filter ticket categories, and manage their selections. A simulated checkout and a local wallet with interactive digital tickets complete the booking experience.
 
-**Demo video:** `DEMO_VIDEO_URL`
+**Demo video:** [Watch on YouTube](https://youtu.be/5zCzfFbIF58)
 
 The event, lineup, prices, and bookings are illustrative. No actual artist participation or commercial ticketing service is implied.
 
