@@ -117,6 +117,20 @@ class CategoryInfo extends StatelessWidget {
                   ),
                 ],
               ),
+              if (selection.venue.capacityFor(zone) == 0 ||
+                  (selection.ready && selection.availableFor(zone) == 0))
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, bottom: 4),
+                  child: Text(
+                    selection.venue.capacityFor(zone) == 0
+                        ? 'Không có vị trí phù hợp với bộ lọc.'
+                        : 'Không còn vé khả dụng ở hạng này.',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: StelliaPalette.pink,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
