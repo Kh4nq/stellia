@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import 'booking.dart';
 import 'digital_ticket.dart';
 import 'floating_ticket.dart';
 import 'ticket_face.dart';
+import 'ticket_motion.dart';
 
 class TicketViewer extends StatefulWidget {
   const TicketViewer({
@@ -29,67 +31,155 @@ class TicketViewer extends StatefulWidget {
 class _TicketViewerState extends State<TicketViewer>
     with TickerProviderStateMixin {
   late final _passes = DigitalTicket.issue(widget.booking);
-  final _dragPose = ValueNotifier(Offset.zero);
+  final _pose = ValueNotifier(Offset.zero);
   final _held = ValueNotifier(false);
   late final _flip = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 510),
   );
-  late final AnimationController _settle =
-      AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 360),
-      )..addListener(
-        () => _dragPose.value = Offset.lerp(
-          _returnFrom,
-          Offset.zero,
-          Curves.easeOutCubic.transform(_settle.value),
-        )!,
-      );
+  late final _settle = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 360),
+  )..addListener(_updatePose);
+  late final _sway = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 12600),
+  )..addListener(_updatePose);
+  late final AppLifecycleListener _lifecycle;
+  final _motionFilter = TicketMotionFilter();
+  StreamSubscription<(double, double, int)>? _motionSubscription;
+  Offset? _sensorPose;
+  bool _motionEnabled = false;
+  bool _requestingMotion = false;
+  bool _routeActive = false;
+  bool _reduce = false;
   Offset _returnFrom = Offset.zero;
   double _pageSwipe = 0;
   int _index = 0;
   bool _reverse = false;
+  bool _panActive = false;
 
-  bool get _reduce => MediaQuery.disableAnimationsOf(context);
+  bool get _canMove =>
+      _routeActive &&
+      !_reduce &&
+      !_reverse &&
+      !_flip.isAnimating &&
+      (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
+          AppLifecycleState.resumed;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onStateChange: (_) => _syncMotion());
+  }
+
+  void _updatePose() {
+    if (!_canMove || _held.value) return;
+    final phase = _sway.value * math.pi * 6;
+    final ease = math.min(1.0, math.min(_sway.value, 1 - _sway.value) * 16);
+    final resting =
+        _sensorPose ??
+        Offset(math.sin(phase) * .215, math.sin(phase + .92) * .245) * ease;
+    _pose.value = _settle.isAnimating
+        ? Offset.lerp(
+            _returnFrom,
+            resting,
+            Curves.easeOutCubic.transform(_settle.value),
+          )!
+        : resting;
+  }
+
+  void _syncMotion({bool restartSway = false}) {
+    if (!_canMove || !_motionEnabled) {
+      unawaited(_motionSubscription?.cancel());
+      _motionSubscription = null;
+      _motionFilter.reset();
+      _sensorPose = null;
+    } else {
+      _motionSubscription ??= ticketMotionSamples.listen(
+        (sample) {
+          if (!_canMove) return;
+          final (x, y, rotation) = sample;
+          final filtered = _motionFilter.add(x, y, rotation);
+          if (filtered == null) return;
+          final firstSample = _sensorPose == null;
+          _sensorPose = filtered;
+          _sway.stop();
+          if (firstSample && !_held.value) {
+            _returnFrom = _pose.value;
+            _settle.forward(from: 0);
+          }
+          _updatePose();
+        },
+        onError: (Object _) {
+          if (!mounted) return;
+          setState(() => _motionEnabled = false);
+          _syncMotion(restartSway: true);
+        },
+      );
+    }
+    if (!_canMove) {
+      _settle.stop();
+      _sway.stop();
+      _panActive = false;
+      _held.value = false;
+      _pose.value = Offset.zero;
+    } else if (!_held.value && _sensorPose == null) {
+      if (restartSway && _sway.isCompleted) _sway.value = 0;
+      if (!_sway.isAnimating && !_sway.isCompleted) _sway.forward();
+    }
+  }
+
+  Future<void> _toggleMotion() async {
+    if (_motionEnabled) {
+      _returnFrom = _pose.value;
+      setState(() => _motionEnabled = false);
+      _syncMotion(restartSway: true);
+      if (_canMove) _settle.forward(from: 0);
+      return;
+    }
+    if (_requestingMotion) return;
+    _requestingMotion = true;
+    final allowed = await requestTicketMotion();
+    _requestingMotion = false;
+    if (!mounted) return;
+    setState(() => _motionEnabled = allowed);
+    _syncMotion();
+  }
 
   void _tilt(Offset point, Size size) {
-    if (_reduce || _reverse || _flip.isAnimating) return;
+    if (!_canMove) return;
     _settle.stop();
+    _sway.stop();
     _held.value = true;
-    _dragPose.value = Offset(
+    _pose.value = Offset(
       (point.dx / size.width * 2 - 1).clamp(-1, 1).toDouble(),
       (point.dy / size.height * 2 - 1).clamp(-1, 1).toDouble(),
     );
   }
 
   void _rest() {
+    if (!_held.value || !_canMove) return;
+    _returnFrom = _pose.value;
     _held.value = false;
-    if (_dragPose.value == Offset.zero) return;
-    if (_reduce) {
-      _dragPose.value = Offset.zero;
-      return;
-    }
-    _returnFrom = _dragPose.value;
     _settle.forward(from: 0);
+    _syncMotion(restartSway: true);
   }
 
   void _changeFace() {
     if (_flip.isAnimating) return;
-    _settle.stop();
-    _held.value = true;
-    _dragPose.value = Offset.zero;
     setState(() => _reverse = !_reverse);
     final endpoint = _reverse ? 1.0 : 0.0;
     if (_reduce) {
       _flip.value = endpoint;
-      _held.value = false;
+      _syncMotion();
     } else {
-      _flip
-          .animateTo(endpoint, curve: Curves.easeInOutCubic)
-          .whenCompleteOrCancel(() {
-            if (mounted) _held.value = false;
-          });
+      _flip.animateTo(endpoint, curve: Curves.easeInOutCubic).then<void>((_) {
+        if (!mounted) return;
+        setState(() {});
+        _syncMotion(restartSway: true);
+      });
+      _syncMotion();
     }
   }
 
@@ -97,30 +187,37 @@ class _TicketViewerState extends State<TicketViewer>
     final next = _index + delta;
     if (next < 0 || next >= _passes.length) return;
     _settle.stop();
+    _sway.value = 0;
     _held.value = false;
-    _dragPose.value = Offset.zero;
-    _flip.value = 0;
+    _pose.value = Offset.zero;
     setState(() {
       _index = next;
       _reverse = false;
     });
+    _flip.value = 0;
+    _syncMotion();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_reduce) {
-      _settle.stop();
-      _dragPose.value = Offset.zero;
-      _flip.value = _reverse ? 1 : 0;
-    }
+    final wasActive = _routeActive;
+    _routeActive =
+        TickerMode.valuesOf(context).enabled &&
+        (ModalRoute.isCurrentOf(context) ?? true);
+    _reduce = MediaQuery.disableAnimationsOf(context);
+    if (_reduce) _flip.value = _reverse ? 1 : 0;
+    _syncMotion(restartSway: !wasActive);
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
+    unawaited(_motionSubscription?.cancel());
+    _sway.dispose();
     _settle.dispose();
     _flip.dispose();
-    _dragPose.dispose();
+    _pose.dispose();
     _held.dispose();
     super.dispose();
   }
@@ -152,21 +249,31 @@ class _TicketViewerState extends State<TicketViewer>
             builder: (context, viewport) {
               if (viewport.biggest.isEmpty) return const SizedBox.shrink();
               final wide = viewport.maxWidth >= 690;
+              final compact = !wide && viewport.maxHeight < 675;
               final field = wide
                   ? math.min(viewport.maxWidth * .46, 415.0)
                   : viewport.maxWidth - 62;
-              final width = wide && viewport.maxHeight < 520
+              final width = compact
+                  ? math
+                        .min(field, (viewport.maxHeight - 250) / 1.19)
+                        .clamp(206.0, 330.0)
+                        .toDouble()
+                  : wide && viewport.maxHeight < 520
                   ? field.clamp(206, 272).toDouble()
                   : field.clamp(206, 372).toDouble();
               final typeScale = MediaQuery.textScalerOf(context).scale(14) / 14;
               final height =
                   math.max(
-                    _reverse ? 424.0 : 361.0,
-                    width * (_reverse ? 1.26 : 1.27),
+                    compact
+                        ? (_reverse ? 464.0 : 333.0)
+                        : (_reverse ? 424.0 : 361.0),
+                    width * (compact ? 1.18 : (_reverse ? 1.26 : 1.27)),
                   ) +
                   math.max(0.0, typeScale - 1) * 240;
-              final card = Center(child: _card(ticket, Size(width, height)));
-              final controls = _controls(ticket, wide: wide);
+              final card = Center(
+                child: _card(ticket, Size(width, height), compact: compact),
+              );
+              final controls = _controls(ticket, wide: wide, compact: compact);
               return CallbackShortcuts(
                 bindings: {
                   const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
@@ -188,10 +295,36 @@ class _TicketViewerState extends State<TicketViewer>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            EventHeader(
-                              onBack: () => Navigator.maybePop(context),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: EventHeader(
+                                    onBack: () => Navigator.maybePop(context),
+                                  ),
+                                ),
+                                if (!_reduce &&
+                                    !_reverse &&
+                                    ticketMotionAvailable)
+                                  IconButton(
+                                    tooltip: _motionEnabled
+                                        ? 'Tắt hiệu ứng chuyển động'
+                                        : 'Bật hiệu ứng chuyển động',
+                                    onPressed: _toggleMotion,
+                                    isSelected: _motionEnabled,
+                                    icon: const Icon(
+                                      Icons.screen_rotation_outlined,
+                                      size: 20,
+                                    ),
+                                  ),
+                              ],
                             ),
-                            SizedBox(height: wide ? 21 : 13),
+                            SizedBox(
+                              height: wide
+                                  ? 21
+                                  : compact
+                                  ? 2
+                                  : 13,
+                            ),
                             if (wide)
                               Row(
                                 children: [
@@ -204,10 +337,10 @@ class _TicketViewerState extends State<TicketViewer>
                               Center(
                                 child: Text(
                                   'Vé điện tử',
-                                  style: StelliaType.title(34),
+                                  style: StelliaType.title(compact ? 29 : 34),
                                 ),
                               ),
-                              const SizedBox(height: 23),
+                              SizedBox(height: compact ? 17 : 23),
                               card,
                               const SizedBox(height: 3),
                               controls,
@@ -227,15 +360,15 @@ class _TicketViewerState extends State<TicketViewer>
     );
   }
 
-  Widget _card(DigitalTicket ticket, Size size) {
+  Widget _card(DigitalTicket ticket, Size size, {required bool compact}) {
     final section = widget.sectionOf(ticket.targetId);
     return FloatingTicket(
       key: ValueKey(ticket.id),
       accent: TicketMaterial.forZone(ticket.zone).accent,
-      pose: _dragPose,
+      pose: _pose,
       held: _held,
-      flat: _reverse,
-      groundGap: 33,
+      flat: _reverse || _flip.isAnimating,
+      groundGap: compact ? 21 : 33,
       child: SizedBox.fromSize(
         key: const ValueKey('tilt-surface'),
         size: size,
@@ -243,20 +376,27 @@ class _TicketViewerState extends State<TicketViewer>
           container: true,
           label: 'Mặt vé',
           child: MouseRegion(
-            onHover: (event) => _tilt(event.localPosition, size),
-            onExit: (_) => _rest(),
+            onHover: (event) {
+              if (!_panActive) _tilt(event.localPosition, size);
+            },
+            onExit: (_) {
+              if (!_panActive) _rest();
+            },
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onPanStart: _reverse || _reduce
                   ? null
-                  : (event) => _tilt(event.localPosition, size),
+                  : (event) {
+                      _panActive = true;
+                      _tilt(event.localPosition, size);
+                    },
               onPanUpdate: _reverse || _reduce
                   ? null
                   : (event) => _tilt(event.localPosition, size),
-              onPanEnd: _reverse || _reduce ? null : (_) => _rest(),
-              onPanCancel: _reverse || _reduce ? null : _rest,
+              onPanEnd: _reverse || _reduce ? null : (_) => _endPan(),
+              onPanCancel: _reverse || _reduce ? null : _endPan,
               child: AnimatedBuilder(
-                animation: Listenable.merge([_flip, _dragPose]),
+                animation: Listenable.merge([_flip, _pose]),
                 child: AnimatedBuilder(
                   animation: _flip,
                   builder: (context, _) => TicketFace(
@@ -264,11 +404,11 @@ class _TicketViewerState extends State<TicketViewer>
                     ticket: ticket,
                     section: section,
                     reverse: _flip.value >= .5,
-                    pose: _dragPose,
+                    pose: _pose,
                   ),
                 ),
                 builder: (context, child) {
-                  final pose = _dragPose.value;
+                  final pose = _pose.value;
                   final halfTurn = _flip.value >= .5
                       ? _flip.value - 1
                       : _flip.value;
@@ -297,7 +437,16 @@ class _TicketViewerState extends State<TicketViewer>
     );
   }
 
-  Widget _controls(DigitalTicket ticket, {required bool wide}) => Column(
+  void _endPan() {
+    _panActive = false;
+    _rest();
+  }
+
+  Widget _controls(
+    DigitalTicket ticket, {
+    required bool wide,
+    required bool compact,
+  }) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (wide) ...[
@@ -355,24 +504,26 @@ class _TicketViewerState extends State<TicketViewer>
           ],
         ),
       ),
-      if (!_reduce && !_reverse)
+      if (!compact && !_reduce && !_reverse)
         const Text(
           'Kéo trên vé để nghiêng · Vuốt thanh số để đổi vé',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 10, color: StelliaPalette.secondaryText),
         ),
-      const SizedBox(height: 8),
+      SizedBox(height: compact ? 1 : 8),
       Wrap(
         spacing: 9,
         runSpacing: 5,
         alignment: WrapAlignment.center,
         children: [
           OutlinedButton.icon(
+            style: compact ? _compactAction : null,
             onPressed: _changeFace,
             icon: const Icon(Icons.flip_camera_android_outlined, size: 16),
             label: Text(_reverse ? 'Xem mặt trước' : 'Lật mặt vé'),
           ),
           OutlinedButton.icon(
+            style: compact ? _compactAction : null,
             onPressed: () {
               _rest();
               widget.onLocate(ticket.targetId);
@@ -385,5 +536,11 @@ class _TicketViewerState extends State<TicketViewer>
         ],
       ),
     ],
+  );
+
+  static final _compactAction = OutlinedButton.styleFrom(
+    minimumSize: const Size(0, 44),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    textStyle: const TextStyle(fontSize: 12),
   );
 }

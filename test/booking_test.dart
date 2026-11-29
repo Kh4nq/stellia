@@ -3,12 +3,38 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stellia/features/booking/booking.dart';
+import 'package:stellia/features/booking/booking_lock.dart' as fallback;
 import 'package:stellia/features/booking/booking_repository.dart';
 import 'package:stellia/features/seating/data/mock_venue.dart';
 import 'package:stellia/features/seating/data/venue.dart';
 import 'package:stellia/features/seating/seat_selection_controller.dart';
 
 void main() {
+  test(
+    'Local transaction fallback queues in order and releases after failure',
+    () async {
+      final gate = Completer<void>();
+      final steps = <int>[];
+      final first = fallback.runBookingTransaction(() async {
+        steps.add(1);
+        await gate.future;
+        steps.add(2);
+        throw StateError('simulated storage failure');
+      });
+      final observedFailure = expectLater(first, throwsStateError);
+      final second = fallback.runBookingTransaction(() async {
+        steps.add(3);
+        return 42;
+      });
+      final third = fallback.runBookingTransaction(() async => steps.add(4));
+      expect(steps, [1]);
+      gate.complete();
+      await observedFailure;
+      expect(await second, 42);
+      await third;
+      expect(steps, [1, 2, 3, 4]);
+    },
+  );
   final orbit = mockVenue.admissions.first;
   final orbitB = mockVenue.admissions.last;
 

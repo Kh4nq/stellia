@@ -275,7 +275,7 @@ void main() {
       expect(find.text('Star · Phổ thông'), findsOneWidget);
       await tester.tap(find.text('Tất cả'));
       await tester.pump();
-      expect(find.text('320 chỗ'), findsOneWidget);
+      expect(find.text('320 khách'), findsOneWidget);
       expect(find.text('02 vé đã chọn'), findsOneWidget);
     },
   );
@@ -822,7 +822,7 @@ void main() {
       await launch(tester);
 
       expect(find.text('Chọn vị trí'), findsOneWidget);
-      expect(find.text('320 chỗ'), findsOneWidget);
+      expect(find.text('320 khách'), findsOneWidget);
       expect(find.text('Chưa chọn vé'), findsOneWidget);
       expect(find.text('0\u00a0₫'), findsOneWidget);
       expect(map, findsOneWidget);
@@ -840,7 +840,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(map, findsOneWidget);
-      expect(find.text('320 chỗ'), findsOneWidget);
+      expect(find.text('320 khách'), findsOneWidget);
     },
   );
 
@@ -869,7 +869,7 @@ void main() {
           await tester.pumpAndSettle();
         }
         expect(map, findsOneWidget);
-        expect(find.text('320 chỗ'), findsOneWidget);
+        expect(find.text('320 khách'), findsOneWidget);
         expect(
           tester.getSize(map).shortestSide,
           greaterThan(size.height < 600 ? 190 : 235),

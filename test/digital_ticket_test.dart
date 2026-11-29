@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show MaterialApp;
@@ -15,6 +16,7 @@ import 'package:stellia/features/booking/digital_ticket.dart';
 import 'package:stellia/features/booking/floating_ticket.dart';
 import 'package:stellia/features/booking/ticket_face.dart';
 import 'package:stellia/features/booking/ticket_format.dart';
+import 'package:stellia/features/booking/ticket_motion.dart';
 import 'package:stellia/features/booking/ticket_viewer.dart';
 import 'package:stellia/features/booking/ticket_wallet.dart';
 import 'package:stellia/features/seating/data/mock_venue.dart';
@@ -370,6 +372,109 @@ void main() {
       expect(formatPrice(448000000), '448.000.000\u00a0₫');
     },
   );
+
+  test(
+    'Motion calibrates, filters jitter, wraps angles and remaps landscape',
+    () {
+      final filter = TicketMotionFilter();
+      expect(filter.add(0, 179, 0), Offset.zero);
+      expect(filter.add(0, -179, 0)!.dy, closeTo(.00465, .001));
+      expect(filter.add(double.nan, 0, 0), isNull);
+      expect(filter.add(14, 21, 90), Offset.zero);
+      expect(filter.add(52, 21, 90)!.dy, closeTo(-.0884, .001));
+      for (var i = 0; i < 45; i++) {
+        filter.add(80, 21, 90);
+      }
+      expect(filter.add(80, 21, 90)!.dy, closeTo(-.52, .001));
+    },
+  );
+
+  testWidgets('Idle sway drives reflection, yields to drag and QR stays flat', (
+    tester,
+  ) async {
+    display(tester, const Size(403, 610));
+    await tester.pumpWidget(viewer((_) {}));
+    await tester.pump();
+    Offset pose() =>
+        tester.widget<TicketFace>(find.byType(TicketFace)).pose.value;
+    final initial = pose();
+    await tester.pump(const Duration(milliseconds: 950));
+    expect(pose(), isNot(initial));
+    expect(find.byTooltip('Vé tiếp theo').hitTestable(), findsOneWidget);
+    expect(find.text('Lật mặt vé').hitTestable(), findsOneWidget);
+    expect(find.text('Xem khu vực đứng').hitTestable(), findsOneWidget);
+    final gesture = await tester.startGesture(tester.getCenter(surface));
+    await gesture.moveBy(const Offset(75, 0));
+    await gesture.moveBy(const Offset(28, 12));
+    await tester.pump();
+    final held = pose();
+    expect(held.dx, greaterThan(.45));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(pose(), held);
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 110));
+    expect((pose() - held).distance, inExclusiveRange(0, held.distance + .2));
+    await act(tester, find.text('Lật mặt vé'));
+    expect(pose(), Offset.zero);
+    await tester.pump(const Duration(seconds: 2));
+    expect(pose(), Offset.zero);
+    expect(find.byType(DemoQr), findsOneWidget);
+    final qrBounds = tester.getRect(find.byType(DemoQr));
+    expect(qrBounds.bottom, lessThan(tester.getBottomRight(surface).dy));
+    expect(qrBounds.bottom, lessThan(610));
+  });
+
+  testWidgets('Opt-in sensor samples drive the face and unsubscribe for QR', (
+    tester,
+  ) async {
+    display(tester, const Size(414, 864));
+    const name = 'stellia/ticket_motion';
+    const codec = StandardMethodCodec();
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(const MethodChannel(name), (call) async {
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(const MethodChannel(name), null),
+    );
+    Future<void> sample(double x, double y) async {
+      await messenger.handlePlatformMessage(
+        name,
+        codec.encodeSuccessEnvelope([x, y, 0]),
+        (_) {},
+      );
+      await tester.pump(const Duration(milliseconds: 38));
+    }
+
+    await tester.pumpWidget(viewer((_) {}));
+    expect(calls, isEmpty);
+    await tester.tap(find.byTooltip('Bật hiệu ứng chuyển động'));
+    await tester.pump();
+    expect(calls, ['listen']);
+    await sample(0, 0);
+    for (var i = 0; i < 12; i++) {
+      await sample(32, 21);
+    }
+    Offset pose() =>
+        tester.widget<TicketFace>(find.byType(TicketFace)).pose.value;
+    expect(pose().dx, greaterThan(.25));
+    final gesture = await tester.startGesture(tester.getCenter(surface));
+    await gesture.moveBy(const Offset(-80, 25));
+    await gesture.moveBy(const Offset(-30, 15));
+    final direct = pose();
+    await sample(38, 10);
+    expect(direct.dx, isNegative);
+    expect(pose(), direct);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(pose().dx, greaterThan(.25));
+    await act(tester, find.text('Lật mặt vé'));
+    expect(calls, ['listen', 'cancel']);
+    expect(pose(), Offset.zero);
+  });
 
   testWidgets(
     'Tilt, equilibrium, flip, browse and locator each have distinct controls',
