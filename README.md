@@ -187,7 +187,7 @@ Given the world-space camera center $\mathbf c$ and viewport center $\mathbf m$,
 $$
 o=\begin{cases}
 (V-E)/2, & E\le V,\\
-\operatorname{clamp}(o_{desired},V-E,0), & E>V.
+\mathrm{clamp}(o_{desired},V-E,0), & E>V.
 \end{cases}
 $$
 
@@ -217,7 +217,7 @@ Let $\mathbf f_0$ and $\mathbf f_1$ be the previous and current focal points, an
 
 $$
 \mathbf q=\frac{\mathbf f_0-\mathbf o_0}{s_0},\qquad
-z_1=\operatorname{clamp}\left(z_0\frac{d_1}{d_0},1,5\right).
+z_1=\mathrm{clamp}\left(z_0\frac{d_1}{d_0},1,5\right).
 $$
 
 The new camera center is then calculated as:
