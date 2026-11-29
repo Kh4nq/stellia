@@ -15,14 +15,25 @@ void main() {
     camera.addListener(() => notifications++);
 
     camera.moveFocalPoint(
-      viewport, focal, focal, scaleBy: 2, deferNotification: true,
+      viewport,
+      focal,
+      focal,
+      scaleBy: 2,
+      deferNotification: true,
     );
     camera.moveFocalPoint(
-      viewport, focal, focal, scaleBy: 1.2, deferNotification: true,
+      viewport,
+      focal,
+      focal,
+      scaleBy: 1.2,
+      deferNotification: true,
     );
 
     expect(camera.zoom, closeTo(2.4, 1e-9));
-    expect(camera.transformFor(viewport).viewportToWorld(focal), focal);
+    expect(
+      (camera.transformFor(viewport).viewportToWorld(focal) - focal).distance,
+      closeTo(0, 1e-9),
+    );
     expect(notifications, 0);
     await tester.pump();
     expect(notifications, 1);
@@ -36,7 +47,11 @@ void main() {
     var notifications = 0;
     camera.addListener(() => notifications++);
     camera.moveFocalPoint(
-      viewport, focal, focal, scaleBy: 2, deferNotification: true,
+      viewport,
+      focal,
+      focal,
+      scaleBy: 2,
+      deferNotification: true,
     );
     camera.flushPendingNotification();
     expect(notifications, 1);
@@ -52,7 +67,11 @@ void main() {
     var notifications = 0;
     camera.addListener(() => notifications++);
     camera.moveFocalPoint(
-      viewport, focal, focal, scaleBy: 2, deferNotification: true,
+      viewport,
+      focal,
+      focal,
+      scaleBy: 2,
+      deferNotification: true,
     );
     camera.dispose();
     await tester.pump();
