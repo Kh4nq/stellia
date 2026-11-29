@@ -196,7 +196,7 @@ class _SeatMapScreenState extends State<SeatMapScreen> {
                   child: Text(StelliaEvent.venue, style: StelliaType.caption),
                 ),
                 Text(
-                  '${_selection.venue.capacity} chỗ',
+                  '${_selection.venue.capacity} khách',
                   style: const TextStyle(
                     fontSize: 10,
                     color: StelliaPalette.secondaryText,

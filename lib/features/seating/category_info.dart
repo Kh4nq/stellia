@@ -24,7 +24,7 @@ class CategoryInfo extends StatelessWidget {
     if (zone == null) {
       return expanded
           ? Text(
-              '${selection.venue.capacity} chỗ · 3 hạng vé',
+              '${selection.venue.capacity} khách · 3 hạng vé',
               style: const TextStyle(
                 color: StelliaPalette.secondaryText,
                 fontSize: 12,
